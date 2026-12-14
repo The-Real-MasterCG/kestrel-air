@@ -37,7 +37,7 @@ air reports <-- tick thread (version, settings, telemetry, channels) <-- radio, 
 
 | Thread | Where | Job |
 |---|---|---|
-| main | `app/app.c` | Start everything, wait for a signal, then stop the video and the camera |
+| main | `app/app.c` | Start everything, wait for a signal, then stop the video and the camera; once a second, heat protection (`app/thermal.h`, below) |
 | ISP | `camera/pipeline.c` | `ss_mpi_isp_run`: the ISP's own loop |
 | image | `camera/image.c` | Every 100 ms: the tuning bin for the gain level, with hysteresis |
 | camlock | `camera/camlock.c` | Started by the first `KA_CMD_CAM_LOCK`. Every 20 ms: the captures' place on the ground's grid into the sensor's frame rate, at most ten writes a second |
@@ -60,8 +60,41 @@ air reports <-- tick thread (version, settings, telemetry, channels) <-- radio, 
 What several threads read and write is either in `app/state.h` (C11 atomics)
 or behind a mutex in the module that owns it.
 
+## Heat protection
+
+For a craft that is not armed - crashed somewhere hard to reach, or left
+powered on the bench - kestrel-air switches off what heats the unit, one stage
+at a time, each back on 8 C below its threshold (`app/thermal.h`):
+
+| SoC temperature | Not armed | Armed |
+| --- | --- | --- |
+| `sys_thermal_c` (95 C) | The radio's low-power level (`radio/power.c`) | TX power capped at `sys_thermal_cap_dbm` (20 dBm) |
+| `sys_thermal_camera_c` (95 C) | The camera off: no video; the link, the ground's messages and the flight controller stay | - |
+| `sys_thermal_radio_c` (100 C) | The radio off as well: kestrel-air exits, and the launcher holds the radio off until the SoC is cool | - |
+| 110 C | Reboot (`radio/adc.c`) | Reboot |
+
+A threshold of 0 turns that stage off. The ground learns that the camera is off
+for heat from bit 3 (0x08) of byte 29 of the periodic report (`ground/reports.c`).
+
+What a board switches off is its own, so another air unit joins by providing
+it:
+
+- The camera: the backend's `platform_camera_can_power_off` and
+  `platform_camera_power_off` (`platform/platform.h`). The video thread has
+  destroyed the encoder, and the AE and AWB services are paused, before it is
+  called; the next `camera_pipeline_create` brings the camera back. The AR9311
+  backend runs fpvOS's `ar9311-camera-unload` where the OS has it. A backend
+  that cannot returns 0, and the stage is skipped.
+- The radio: the launcher. It sets `KA_THERMAL_HOLD` to a file; kestrel-air
+  writes there the temperature, in C, below which it is to be started again,
+  and exits with status 75 (`THERMAL_EXIT_RADIO`). The launcher then switches
+  the radio off (for the AR8030: its reset held), keeps the 110 C reboot, and
+  once the SoC is below that temperature switches the radio back on and starts
+  kestrel-air again. Without `KA_THERMAL_HOLD` the stage is skipped.
+
 ## Tests
 
 `make test` builds `tests/` with the host's compiler: the protocol header,
-the ground frame, the checksums, JSON, the packet ring and the settings.
+the ground frame, the checksums, JSON, the packet ring, the settings and heat
+protection's decisions.
 Everything that needs the SDK or the radio is checked on the unit.

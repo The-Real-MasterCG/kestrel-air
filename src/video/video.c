@@ -183,6 +183,14 @@ static void *read_thread(void *arg) {
             }
             cmd_req = 0;
         }
+        // The camera off for heat (app/thermal.h): no encoder, so that its
+        // drivers can go; the ground's start or stop is kept for its return.
+        if (atomic_load(&shared.camera_hot)) {
+            if (venc_running) venc_stop_destroy();
+            roi_cache[0] = -1;
+            usleep(10000);
+            continue;
+        }
         if (!send_enabled) { usleep(10000); continue; }
         if (!radio_connected()) {
             if (venc_running) {

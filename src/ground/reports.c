@@ -265,7 +265,8 @@ static void send_period(void) {
     put16(m + 21, (int)(isp.b_gain * 1000));
     put16(m + 23, isp.pq_index);
     put16(m + 27, (int)isp.exp_time_us);
-    m[29] = (uint8_t)((shared.low_power ? 1 : 0) | (shared.venc_running ? 2 : 0) | (shared.stream_pause ? 4 : 0));
+    m[29] = (uint8_t)((shared.low_power ? 1 : 0) | (shared.venc_running ? 2 : 0) | (shared.stream_pause ? 4 : 0) |
+                      (shared.camera_hot ? 8 : 0));   // the camera off for heat (app/thermal.h)
     radio_period_info(&r);
     m[30] = r.tssi_a; m[31] = r.tssi_b; m[32] = r.gain_a; m[33] = r.gain_b;
     m[35] = (uint8_t)r.ofs_a; m[36] = (uint8_t)r.ofs_b;
