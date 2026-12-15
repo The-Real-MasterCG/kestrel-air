@@ -100,7 +100,7 @@ int camera_pipeline_create(char sensor, short w, short h, char rate, int slices)
         ar9311_node("C&M Wave5 VPU encoder", p, sizeof(p)))
         return -1;
     // The camera lock: the sensor runs its mode's own rate again (each
-    // stream starts there, sc231ai.c), the rate it is held near.
+    // stream starts there, sc231ai.c and nt99235), the rate it is held near.
     camlock_nominal_fps(rate);
     return 0;
 }
@@ -152,12 +152,13 @@ int camera_mode_fov(int w, int h, int fps) {
     return (w == 1920 && h == 1080) || (w == 1280 && h == 720) ? (w * 100 + 960) / 1920 : 0;
 }
 int camera_has_864p144(void) { return 0; }
-// The camera lock (camera/camlock.c): fpvOS sc231ai's vertical blanking,
+// The camera lock (camera/camlock.c): the sensor's vertical blanking,
 // settable while streaming, sets the frame length a line (14.8 us) at a time
 // - the rate's frame in lines, less the rows. The line is the subdevice's
 // (width + horizontal blanking at its pixel rate), the shortest frame its
-// blanking control's minimum. A driver whose blanking is read-only (before
-// fpvOS 2026.12) takes no lock: the camera keeps its mode's rate.
+// blanking control's minimum. fpvOS's sc231ai and nt99235 take it; a driver
+// whose blanking is read-only (sc231ai before fpvOS 2026.12, nt99235 before
+// its ar9311-capture 0013) takes no lock: the camera keeps its mode's rate.
 struct sensor_frame { double line_s; int rows, vblank_min, vblank_max; };
 
 static int sensor_frame(int fd, struct sensor_frame *sf) {
@@ -178,7 +179,7 @@ static int sensor_frame(int fd, struct sensor_frame *sf) {
 
 static int sensor_fd(int flags) {
     char path[128];
-    if (ar9311_node("sc231ai", path, sizeof(path))) return -1;
+    if (ar9311_node(camera_sensor_name(), path, sizeof(path))) return -1;
     return open(path, flags | O_CLOEXEC);
 }
 
