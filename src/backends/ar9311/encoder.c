@@ -6,6 +6,7 @@
 #include "video/video.h"
 #include "video/slices.h"
 #include "camera/image.h"
+#include "camera/pipeline.h"
 #include "backends/ar9311/camera.h"
 #include "app/state.h"
 #include "app/settings.h"
@@ -106,6 +107,25 @@ static unsigned y_stride;
 // The marked rows: a whole picture's KA_EARLY_ROW, or each strip's last row.
 // None (nmarks 0) where a buffer comes whole (depth 2 and up).
 static int early_row, nmarks, mark_row[STRIPS_MAX];
+// Strips start early too (KA_STRIP_LEAD, percent of the strip's height):
+// each strip's mark that far above its last row, so its encoder starts while
+// the camera still writes the strip's bottom, as a whole picture does at
+// KA_EARLY_ROW. The encoder reads a strip faster than the camera writes it
+// (0.9 ms + 6.3 us a row against 14.8 us a row at 1080p60), so it stays
+// behind the camera with the lead under ~(0.9 ms + 6.3 us x height) / 14.8 us:
+// ~53% of a 556-row strip, ~67% of a 248-row one. On the P1 Air's SC231AI, 2
+// strips, KA_TEAR_TEST: 200 rows (36%) and less whole in 400 pictures of each
+// strip, 300 (54%) torn in 393; at 200 the strips came out 13.66 -> 10.68 and
+// 20.23 -> 17.49 ms after the stamp. 35 for the SC231AI, 0 (a strip once all
+// its rows are in) for a sensor not checked.
+static int strip_lead;
+// Bench: KA_TEAR_TEST paints luma columns 64-127 black before each buffer
+// goes to the camera (rows the encoder reads before the camera has written
+// them come out black), and KA_DUMP_PICTURES keeps that many coded pictures
+// of each strip in /tmp/ka-dump-<strip>.h265.
+static int tear_test, dump_left[STRIPS_MAX];
+static FILE *dump_f[STRIPS_MAX];
+static unsigned cam_h;
 static int waiting = -1, waiting_next;   // the buffer whose rows are landing, its strip next
 static struct timeval waiting_stamp;
 static volatile uint8_t *early_at(unsigned index, int k) { return camera_y[index] + (size_t)mark_row[k] * y_stride; }
@@ -216,6 +236,10 @@ static struct v4l2_buffer buffer(unsigned int type, unsigned int memory,
 
 static int queue_camera(unsigned int index)
 {
+	if (tear_test && camera_y[index]) {
+		for (unsigned r = 0; r < cam_h; r++) memset(camera_y[index] + (size_t)r * y_stride + 64, 0, 64);
+		__sync_synchronize();
+	}
 	if (nmarks) {
 		for (int k = 0; k < nmarks; k++) {
 			volatile uint8_t *m = early_at(index, k);
@@ -456,11 +480,31 @@ int venc_create(int kbps) {
 		land_us = (uint32_t)((uint64_t)line * rows / 1000000) + 200;   // 16.2 ms at 1080p60
 		memset(landed_at, 0, sizeof(landed_at));
 		y_stride = f->plane_fmt[0].bytesperline;
-		// The marks: a whole picture goes at KA_EARLY_ROW, a strip once its
-		// own last row is in.
+		// The marks: a whole picture goes at KA_EARLY_ROW, a strip
+		// KA_STRIP_LEAD of its height before its own last row is in.
 		nmarks = !early_row ? 0 : nstrips == 1 ? 1 : nstrips;
-		for (int k = 0; k < nmarks; k++)
-			mark_row[k] = nstrips == 1 ? early_row : (int)(strip[k].y + strip[k].h - 1);
+		// 35% only where it was tear-tested: the SC231AI at 1080p. 720p's
+		// strips are shorter and its rows narrower (1280 coded), so the
+		// encoder catches up with the camera sooner there: no lead until
+		// tested (KA_STRIP_LEAD sets one for that).
+		strip_lead = env_int("KA_STRIP_LEAD", !strcmp(camera_sensor_name(), "sc231ai") && f->height == 1080 ? 35 : 0);
+		if (strip_lead < 0) strip_lead = 0;
+		if (strip_lead > 50) strip_lead = 50;
+		for (int k = 0; k < nmarks; k++) {
+			const int last = (int)(strip[k].y + strip[k].h - 1);
+			const int r = last - (int)strip[k].h * strip_lead / 100;
+			mark_row[k] = nstrips == 1 ? early_row : r;
+		}
+		cam_h = f->height;
+		tear_test = env_int("KA_TEAR_TEST", 0) > 0;
+		for (int k = 0; k < STRIPS_MAX; k++) {
+			if (dump_f[k]) { fclose(dump_f[k]); dump_f[k] = NULL; }
+			dump_left[k] = env_int("KA_DUMP_PICTURES", 0);
+		}
+		if (nmarks > 1 || tear_test)
+			printf("video: strip marks at rows %d/%d/%d/%d (KA_STRIP_LEAD %d%%)%s\n", mark_row[0],
+			       nmarks > 1 ? mark_row[1] : -1, nmarks > 2 ? mark_row[2] : -1, nmarks > 3 ? mark_row[3] : -1,
+			       strip_lead, tear_test ? ", tear test on" : "");
 	}
 	request_buffers(capture_fd, CAPTURE, MMAP);
 	for (unsigned int i = 0; i < BUFFERS; i++) {
@@ -571,6 +615,16 @@ static int take_coded(uint8_t *dst,uint32_t room,vframe *out) {
         pic.data=d; pic.size=pic.len;
     }
     memcpy(pic.data,(const uint8_t *)s->coded[b.index].data+p[0].data_offset,pic.len);
+    if(dump_left[out_strip]>0) {
+        if(!dump_f[out_strip]) {
+            char path[64]; snprintf(path,sizeof(path),"/tmp/ka-dump-%u.h265",out_strip);
+            dump_f[out_strip]=fopen(path,"wb");
+        }
+        if(dump_f[out_strip]) {
+            fwrite(pic.data,1,pic.len,dump_f[out_strip]);
+            if(--dump_left[out_strip]==0) { fclose(dump_f[out_strip]); dump_f[out_strip]=NULL; }
+        }
+    }
     pic.key=(b.flags&V4L2_BUF_FLAG_KEYFRAME)?1:0;
     // Row 0's capture, as the stamps of the HiSilicon backend are: the
     // capture driver stamps its buffers when it hands them over.
