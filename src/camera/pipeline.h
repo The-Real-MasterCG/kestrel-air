@@ -19,6 +19,11 @@ int  camera_sensor_angle_tuning(void);        // the tuning bins' names carry th
 void camera_capture_size(int *w, int *h);
 int  camera_has_864p120(void);
 int  camera_has_720p90(void);                 // ours: 720p at 90 fps (the P1's SC231AI rows), not 100
+int  camera_has_720p100(void);                // ours: and at 100, on its faster clock (fpvOS 2026.12)
+// Ours: the share of the sensor's width a mode's picture shows, percent
+// (100: the whole width, scaled or not; less: a centred window or crop), as
+// a goggle asks for the mode (720p100 at 120). 0 where not known.
+int  camera_mode_fov(int w, int h, int fps);
 int  camera_has_864p144(void);                // ours: and 864p144 (the OS02K10's 1536x864 window at 144 fps)
 int  camera_sensor_probe(void);               // ours: find the sensor before the first pipeline
 uint32_t camera_readout_us(void);             // ours: the sensor's readout of the picture's rows, us

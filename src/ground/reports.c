@@ -1,5 +1,6 @@
 // The air's reports to the ground: version, settings, the periodic telemetry,
 // the channel information, and the tick loop that sends them.
+#include "ground/fov.h"
 #include "ground/internal.h"
 
 #include <fcntl.h>
@@ -183,9 +184,16 @@ static void send_info(void) {
     // those (wb: kelvin presets, wb_lock: Lock current). strips=: where the
     // encoder has them, how many a picture is in now and the most. modes=: the
     // live view's requests it runs, where not the stock four and its 864p ones
-    // (the P1: 1080p60, and 720p90 where its sensor driver has it); a goggle's
-    // Video Mode offers only those. run=: new at each start, so the ground sends its settings again.
+    // (the P1: 1080p60, 720p90 where its sensor driver has it, 720p100 where it
+    // has the faster clock too); a goggle's Video Mode offers only those.
+    // run=: new at each start, so the ground sends its settings again.
+    // fov=: each of those modes' share of the sensor's width, percent (the
+    // P1's 720p modes are its centre 1280 columns: 67); a goggle shows it by
+    // the mode's name.
     const char *cam = image_settings(), *modes = platform_modes();
+    char fov[160] = "fov=";
+    if (fov_list(fov + 4, sizeof(fov) - 5, modes ? modes : fov_default_modes())) strcat(fov, "\n");
+    else fov[0] = 0;
     static unsigned run;
     if (!run) run = ((unsigned)mono_us() ^ ((unsigned)getpid() << 16)) | 1u;
     int strips_now, strips_max;
@@ -198,14 +206,14 @@ static void send_info(void) {
     const double cl = camlock_fastest_fps();
     if (cl > 0) snprintf(camlock, sizeof(camlock), "camlock=%.3f\n", cl);
     const int n = len + snprintf(out + len, sizeof(out) - (size_t)len,
-                                 "readout=%u\nexposure=%u\n%s%s%s%s%s%s%s%s%s%s%s%srun=%08x\n%s",
+                                 "readout=%u\nexposure=%u\n%s%s%s%s%s%s%s%s%s%s%s%s%srun=%08x\n%s",
                                  camera_readout_us(), (unsigned)isp.exp_time_us,
                                  camera_has_720p90() ? "720p90=1\n" : "",
                                  camera_has_864p144() ? "864p144=1\n" : "",
                                  image_max_exposure_live() ? "maxexp=1\n" : "",
                                  image_antiflicker_live() ? "antiflicker=1\n" : "",
                                  cam ? "cam_ctrl=" : "", cam ? cam : "", cam ? "\n" : "",
-                                 modes ? "modes=" : "", modes ? modes : "", modes ? "\n" : "", strips, camlock, run,
+                                 modes ? "modes=" : "", modes ? modes : "", modes ? "\n" : "", fov, strips, camlock, run,
                                  model_max_dbm() >= 25 ? "pwr400=1\n" : "");
     ground_send((const uint8_t *)out, n < (int)sizeof(out) ? n : (int)sizeof(out) - 1);
 }

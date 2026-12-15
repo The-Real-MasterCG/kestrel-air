@@ -377,6 +377,16 @@ int camera_has_864p120(void) {
 // 720-row one would sit well above the centre.
 // Ours: 720p90 - these sensors run a 720p request at 100 fps (app_ch0_remap).
 int camera_has_720p90(void) { return 0; }
+int camera_has_720p100(void) { return 0; }
+// The Ascents: 1080p and 720p are the sensor's whole 1920 columns, scaled;
+// 864p120 and 864p144 its window at those rates (camera_has_864p120/144).
+int camera_mode_fov(int w, int h, int fps) {
+    if (w == 1536 && h == 864) {
+        const int ww = fps >= 144 ? sns->win144_w : sns->win120_w;
+        return ww > 0 ? (ww * 100 + 960) / 1920 : 0;
+    }
+    return (w == 1920 && h == 1080) || (w == 1280 && h == 720) || (w == 2560 && h == 1440) ? 100 : 0;
+}
 
 int camera_has_864p144(void) {
     static int known[] = { -1, -1 };

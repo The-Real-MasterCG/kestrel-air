@@ -61,9 +61,9 @@ static void *apply_thread(void *arg) {
     printf("ground: init cfg, start, t1=%u, bb: old=[%d,%d,%d], new=[%d,%d,%d]\n", t0,
            cfg_get("ch0_width", 0), cfg_get("ch0_height", 0), cfg_get("ch0_fps", 0), w0, h0, s[0x15]);
     // Stored and reported: the request, or on a backend with fixed modes the
-    // one that runs (the P1: 1280x720@120 runs, and is told, as @90), as
-    // app_run stores it. A new camera size or rate restarts the whole
-    // pipeline first.
+    // one that runs (the P1: 1280x720@120 runs, and is told, as @90; as @120,
+    // at 100, where it has 720p100), as app_run stores it. A new camera size
+    // or rate restarts the whole pipeline first.
     int w = w0, h = h0, f = s[0x15];
     app_ch0_remap(&w, &h, &f);
     const int fixed = platform_fixed_format();

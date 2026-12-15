@@ -18,10 +18,14 @@ static int send_cmd(int enable) {
 int video_send_start(void) { return send_cmd(1); }
 int video_send_stop(void) { return send_cmd(0); }
 
+// f: the rate asked for, encoded at most at the sensor's. The two differ
+// where a request is kept as the goggle names it: the P1's 720p100 is
+// 1280x720@120 on the wire and 100 from its sensor - the pictures' header
+// says 100, the rate the ground's screen follows.
 void video_set_format(int w, int h, int f, int sensor_fps) {
     width = w;
     height = h;
-    fps = f;
+    fps = f < sensor_fps ? f : sensor_fps;
     src_fps = sensor_fps;
 }
 

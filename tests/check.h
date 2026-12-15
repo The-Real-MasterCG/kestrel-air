@@ -19,3 +19,4 @@ void test_frame_edge(void);
 void test_aptrack(void);
 void test_power(void);
 void test_camlock(void);
+void test_fov(void);

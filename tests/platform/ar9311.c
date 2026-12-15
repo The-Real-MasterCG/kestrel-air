@@ -8,8 +8,10 @@
 #include "camera/pipeline.h"
 static int has_720p90;   // fpvOS sc231ai's mode parameter, which the camera looks for
 int camera_has_720p90(void) { return has_720p90; }
-/* Its info's modes= names each mode it runs, each run as asked: a goggle
- * offers no other. */
+static int has_720p100;  // and 100 among its 720 rows' rates (the faster clock)
+int camera_has_720p100(void) { return has_720p100; }
+/* Its info's modes= names each mode it runs, each run as asked (720p100 at
+ * 100, asked for as @120 as of the Ascents): a goggle offers no other. */
 static void check_modes(void) {
     const char *m = platform_modes();
     assert(m && *m);
@@ -19,7 +21,7 @@ static void check_modes(void) {
         w = mw; h = mh; f = mf;
         platform_format(&w, &h, &f);
         assert(w == mw && h == mh && f == mf);
-        assert(platform_sensor_fps(f) == f);
+        assert(platform_sensor_fps(f) == (mw == 1280 && mf == 120 ? 100 : f));
     }
 }
 int main(void) {
@@ -53,6 +55,22 @@ int main(void) {
     platform_format(&w, &h, &f);
     assert(w == 1280 && h == 720 && f == 90 && platform_sensor_fps(f) == 90);
     w = 1920; h = 1080; f = 120;
+    platform_format(&w, &h, &f);
+    assert(w == 1920 && h == 1080 && f == 60);
+    /* With the faster clock: 720p100 at 100, kept as asked (@120); 90 stays 90. */
+    has_720p100 = 1;
+    check_modes();
+    assert(!strcmp(platform_modes(), "1920x1080@60,1280x720@90,1280x720@120"));
+    w = 1280; h = 720; f = 120;
+    platform_format(&w, &h, &f);
+    assert(w == 1280 && h == 720 && f == 120 && platform_sensor_fps(f) == 100);
+    w = 1280; h = 720; f = 100;
+    platform_format(&w, &h, &f);
+    assert(w == 1280 && h == 720 && f == 120);
+    w = 1280; h = 720; f = 90;
+    platform_format(&w, &h, &f);
+    assert(w == 1280 && h == 720 && f == 90 && platform_sensor_fps(f) == 90);
+    w = 1280; h = 720; f = 60;
     platform_format(&w, &h, &f);
     assert(w == 1920 && h == 1080 && f == 60);
     return 0;

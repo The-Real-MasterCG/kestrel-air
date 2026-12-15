@@ -80,7 +80,7 @@ int camera_pipeline_create(char sensor, short w, short h, char rate, int slices)
     char p[128], want[16], cmd[64];
     (void)sensor; (void)slices;
     if (!((w == 1920 && h == 1080 && rate == 60) ||
-          (w == 1280 && h == 720 && rate == 90))) return -1;
+          (w == 1280 && h == 720 && (rate == 90 || rate == 100)))) return -1;
     snprintf(want, sizeof(want), "%dp%d", h, rate);
     if (sensor_mode(loaded_mode, sizeof(loaded_mode))) loaded_mode[0] = 0;
     if (strcmp(loaded_mode, want)) {
@@ -130,6 +130,13 @@ int camera_sensor_type(void) { return 0; } // No verified stock protocol sensor 
 int camera_sensor_angle_tuning(void) { return 0; }
 void camera_capture_size(int *w, int *h) { *w = capture_w; *h = capture_h; }
 int camera_has_864p120(void) { return 0; }
+// Nothing on the way to the encoder scales (the CVISP's output size only
+// windows it, 2026-11-18): a picture is that many of the sensor's 1920
+// columns, centred - 1080p all of them, 720p the centre 1280 (67%).
+int camera_mode_fov(int w, int h, int fps) {
+    (void)fps;
+    return (w == 1920 && h == 1080) || (w == 1280 && h == 720) ? (w * 100 + 960) / 1920 : 0;
+}
 int camera_has_864p144(void) { return 0; }
 // The camera lock (camera/camlock.c): fpvOS sc231ai's vertical blanking,
 // settable while streaming, sets the frame length a line (14.8 us) at a time
@@ -218,6 +225,26 @@ int camera_has_720p90(void) {
         snprintf(path, sizeof(path), "/sys/module/%s/parameters/mode", camera_sensor_name());
         seen = access(path, F_OK) == 0;
     }
+    return seen;
+}
+// 720p100: the same rows at 100, on the sensor's faster clock (fpvOS sc231ai
+// 2026.12, where the board's device tree lists its link frequency): its
+// subdevice then lists 100 among the 720 rows' rates. Kept once seen, as above.
+int camera_has_720p100(void) {
+    static int seen;
+    char path[128];
+    if (seen || ar9311_node(camera_sensor_name(), path, sizeof(path))) return seen;
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    struct v4l2_subdev_format f = { .which = V4L2_SUBDEV_FORMAT_ACTIVE, .pad = 0 };
+    if (ioctl(fd, VIDIOC_SUBDEV_G_FMT, &f) == 0) {
+        struct v4l2_subdev_frame_interval_enum e = {
+            .code = f.format.code, .width = 1920, .height = 720, .which = V4L2_SUBDEV_FORMAT_ACTIVE,
+        };
+        for (; !seen && ioctl(fd, VIDIOC_SUBDEV_ENUM_FRAME_INTERVAL, &e) == 0; e.index++)
+            seen = e.interval.numerator == 1 && e.interval.denominator == 100;
+    }
+    close(fd);
     return seen;
 }
 
