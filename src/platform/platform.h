@@ -19,5 +19,12 @@ int platform_key_read(int fd, char *value); // logical 0 pressed, 1 released
 int platform_key_upgrade(void); // legacy long-hold upgrade action supported
 void platform_led_set(int red, int on);
 
+// Heat protection (app/thermal.h): the camera switched off - its drivers, and
+// with them the sensor and its clocks - with nothing of it open (no encoder,
+// the AE and AWB services paused). The next camera_pipeline_create brings it
+// back. 0 from platform_camera_can_power_off where the board cannot.
+int platform_camera_can_power_off(void);
+int platform_camera_power_off(void); // 0 done
+
 int platform_radio_board_controls(void); // Verified project GPIO/ADC commands
 int platform_frameclock(void); // the radio clock off the radio's frame (radio/frameclock.c), whatever KA_LATINFO says

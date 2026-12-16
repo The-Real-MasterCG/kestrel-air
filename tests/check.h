@@ -20,3 +20,4 @@ void test_aptrack(void);
 void test_power(void);
 void test_camlock(void);
 void test_fov(void);
+void test_thermal(void);

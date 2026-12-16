@@ -4,6 +4,7 @@
 #include "backends/ar9311/camera.h"
 #include "camera/image.h"
 #include "camera/camlock.h"
+#include "platform/platform.h"
 #include <dirent.h>
 #include <fcntl.h>
 #include <math.h>
@@ -101,6 +102,19 @@ int camera_pipeline_create(char sensor, short w, short h, char rate, int slices)
     // The camera lock: the sensor runs its mode's own rate again (each
     // stream starts there, sc231ai.c), the rate it is held near.
     camlock_nominal_fps(rate);
+    return 0;
+}
+// Heat protection: the camera drivers unloaded (fpvOS's ar9311-camera-unload,
+// where the OS has it), the sensor's and the capture chain's clocks with them;
+// the next camera_pipeline_create finds no mode loaded and loads them again.
+#define CAMERA_UNLOAD "/usr/bin/ar9311-camera-unload"
+int platform_camera_can_power_off(void) { return access(CAMERA_UNLOAD, X_OK) == 0; }
+int platform_camera_power_off(void) {
+    if (system(CAMERA_UNLOAD) != 0) {
+        fprintf(stderr, "camera: could not unload the camera drivers\n");
+        return -1;
+    }
+    loaded_mode[0] = 0;
     return 0;
 }
 void camera_pipeline_destroy(void) { }

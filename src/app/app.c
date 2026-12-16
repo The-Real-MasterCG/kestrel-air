@@ -16,6 +16,8 @@
 
 #include <fcntl.h>
 #include <errno.h>
+#include <limits.h>
+#include <pthread.h>
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,6 +29,11 @@
 #include "app/config.h"
 #include "app/settings.h"
 #include "app/state.h"
+#include "app/thermal.h"
+
+// The camera between the ground's new output sizes (app_set_sensor_res) and
+// heat protection switching it off and on.
+static pthread_mutex_t camera_mtx = PTHREAD_MUTEX_INITIALIZER;
 
 /* Optional OS readiness marker: camera initialization and radio startup have
  * completed. It does not claim an RF link or a frame has been transmitted. */
@@ -45,8 +52,9 @@ static void ready(int available) {
 static int flying(void) { return fc_flying(); }
 
 // The radio's hooks into the encoder, which exists only with a camera.
-static void set_bitrate(int kbps) { if (!atomic_load(&shared.camera_failed)) video_set_bitrate(kbps); }
-static int tgt_fps(void) { return atomic_load(&shared.camera_failed) ? 0 : video_tgt_fps(); }
+static int no_camera(void) { return atomic_load(&shared.camera_failed) || atomic_load(&shared.camera_hot); }
+static void set_bitrate(int kbps) { if (!no_camera()) video_set_bitrate(kbps); }
+static int tgt_fps(void) { return no_camera() ? 0 : video_tgt_fps(); }
 
 // /tmp/devinfo2.txt, as stock writes it once the sensor has answered.
 static void sensor_devinfo(void) {
@@ -94,6 +102,13 @@ static int camera_up(int w, int h, int f, int sf, int angle) {
 // The encoder has to be stopped first (video_send_stop).
 int app_set_sensor_res(int w, int h, int fps, int angle) {
     printf("app: new output %dx%d@%d, angle %d\n", w, h, fps, angle);
+    pthread_mutex_lock(&camera_mtx);
+    // Off for heat: the stored settings are what it comes back in.
+    if (atomic_load(&shared.camera_hot)) {
+        pthread_mutex_unlock(&camera_mtx);
+        puts("app: the camera is off for heat: the new output size when it is back");
+        return 0;
+    }
     int sf = platform_sensor_fps(fps);
     image_pause();
     camera_pipeline_destroy();
@@ -101,12 +116,103 @@ int app_set_sensor_res(int w, int h, int fps, int angle) {
     camera_set_sensor_angle(angle);
     camera_set_low_delay_lines(video_low_delay_lines());
     if (camera_pipeline_create(0, w, h, (char)sf, 0)) {
+        pthread_mutex_unlock(&camera_mtx);
         fprintf(stderr, "app: camera pipeline restart failed\n");
         return -1;
     }
     video_set_format(w, h, fps, sf);
     image_restart(sf, angle);
+    pthread_mutex_unlock(&camera_mtx);
     puts("app: new output size, done");
+    return 0;
+}
+
+// Heat protection's camera off (app/thermal.h): the encoder gone first (the
+// video thread, on camera_hot), then the AE and AWB services, then the board's
+// camera drivers. A failure leaves the camera running, as it was.
+static int thermal_camera_off(void) {
+    pthread_mutex_lock(&camera_mtx);
+    atomic_store(&shared.camera_hot, 1);
+    for (int i = 0; i < 200 && atomic_load(&shared.venc_running); i++) usleep(10000);
+    int r = -1;
+    if (!atomic_load(&shared.venc_running)) {
+        image_pause();
+        camera_pipeline_destroy();
+        camera_system_deinit();
+        r = platform_camera_power_off();
+    }
+    if (r) atomic_store(&shared.camera_hot, 0);
+    pthread_mutex_unlock(&camera_mtx);
+    return r;
+}
+
+// And on again, in the output size the ground last set; the video thread
+// starts the encoder again if the ground still wants video.
+static int thermal_camera_on(void) {
+    int w = cfg_get("ch0_width", 1920), h = cfg_get("ch0_height", 1080), f = cfg_get("ch0_fps", 120);
+    const int angle = cfg_get("angle", 0);
+    app_ch0_remap(&w, &h, &f);
+    const int sf = platform_sensor_fps(f);
+    pthread_mutex_lock(&camera_mtx);
+    camera_set_low_delay_lines(video_low_delay_lines());
+    int r = camera_pipeline_create(0, w, h, (char)sf, 0);
+    if (!r) {
+        camera_set_sensor_angle(angle);   // the drivers are new: their mirror and flip too
+        video_set_format(w, h, f, sf);
+        image_restart(sf, angle);
+        atomic_store(&shared.camera_hot, 0);
+    }
+    pthread_mutex_unlock(&camera_mtx);
+    return r;
+}
+
+// The launcher's file for a radio switched off for heat (KA_THERMAL_HOLD):
+// the temperature, in C, below which it is to start kestrel-air again.
+static const char *thermal_hold(void) {
+    const char *path = getenv("KA_THERMAL_HOLD");
+    return path && *path ? path : NULL;
+}
+
+// Once a second. THERMAL_EXIT_RADIO when the radio is to go off, else 0.
+static int thermal_poll(int camera) {
+    static int camera_retry_s;
+    if (camera_retry_s > 0) camera_retry_s--;
+    const int t = atomic_load(&shared.cpu_temp_x100);
+    thermal_inputs in = {
+        .temp_x100 = t, .armed = fc_flying(), .camera_off = atomic_load(&shared.camera_hot),
+        .camera_c = cfg_get("sys_thermal_camera_c", 95), .radio_c = cfg_get("sys_thermal_radio_c", 100),
+        .can_camera = camera && platform_camera_can_power_off(), .can_radio = thermal_hold() != NULL,
+    };
+    switch (thermal_decide(&in)) {
+    case THERMAL_CAMERA_OFF:
+        printf("app: SoC at %d.%02d C, not armed: the camera off until %d C\n", t / 100, t % 100,
+               in.camera_c - THERMAL_HYSTERESIS_C);
+        if (thermal_camera_off()) fprintf(stderr, "app: the camera could not be switched off\n");
+        break;
+    case THERMAL_CAMERA_ON:
+        if (camera_retry_s) break;
+        if (t == INT_MIN) printf("app: the camera on again (%s)\n", in.armed ? "armed" : "no temperature reading");
+        else printf("app: SoC at %d.%02d C%s: the camera on again\n", t / 100, t % 100, in.armed ? ", armed" : "");
+        if (thermal_camera_on()) {
+            fprintf(stderr, "app: the camera did not come back: tried again in %d s\n", CAMERA_RETRY_S);
+            camera_retry_s = CAMERA_RETRY_S;
+        }
+        break;
+    case THERMAL_RADIO_OFF: {
+        const int resume = in.radio_c - THERMAL_HYSTERESIS_C;
+        FILE *f = fopen(thermal_hold(), "w");
+        int bad = !f;
+        if (f) {
+            bad = fprintf(f, "%d\n", resume) < 0;
+            if (fclose(f)) bad = 1;
+        }
+        if (bad) { perror("app: thermal hold"); break; }
+        printf("app: SoC at %d.%02d C, not armed: the radio off until %d C\n", t / 100, t % 100, resume);
+        return THERMAL_EXIT_RADIO;
+    }
+    case THERMAL_NONE:
+        break;
+    }
     return 0;
 }
 
@@ -175,8 +281,14 @@ int app_run(volatile sig_atomic_t *keep_running) {
     if (platform_fc_device()) fc_start(platform_fc_device());
     if (!radio_init_failed && camera) ready(1);
 
-    for (int waited = 0; *keep_running; waited++) {
+    int status = 0;
+    for (int waited = 0, tick = 0; *keep_running; waited++) {
         usleep(100000);
+        // Heat protection, once a second (app/thermal.h).
+        if (++tick >= 10) {
+            tick = 0;
+            if ((status = thermal_poll(camera))) break;
+        }
         // Without a camera: try it again now and then, never while pairing.
         if (camera || waited < CAMERA_RETRY_S * 10 || board_pairing()) continue;
         waited = 0;
@@ -200,5 +312,5 @@ int app_run(volatile sig_atomic_t *keep_running) {
         camera_pipeline_destroy();
         camera_system_deinit();
     }
-    return 0;
+    return status;
 }

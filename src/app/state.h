@@ -10,6 +10,7 @@ typedef struct {
     atomic_int cpu_temp_x100;    // the SoC's temperature, C x 100, INT_MIN unread
     atomic_int cpu_hot;          // 90..110 C: the LED warning
     atomic_int camera_failed;    // no camera pipeline: no video, retried (LED pattern)
+    atomic_int camera_hot;       // the camera off for heat (app/thermal.h): no video
     atomic_int radio_up;         // radio_start finished: pairing can run
     atomic_uint venc_get_fail;   // encoder reads that failed
     atomic_uint vsend_fail;      // radio writes that came up short
