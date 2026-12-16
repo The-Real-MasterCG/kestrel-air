@@ -43,4 +43,12 @@ void test_thermal(void) {
     CHECK(thermal_decide(&never) == THERMAL_NONE);
     never.camera_off = 1;
     CHECK(thermal_decide(&never) == THERMAL_CAMERA_ON);
+
+    // --thermal-wait 92: below 92 C the radio back, at 110 C a reboot, and
+    // with no reading, back after 120 s of none.
+    CHECK(thermal_wait_step(9200, 92, 0) == THERMAL_WAIT);
+    CHECK(thermal_wait_step(9199, 92, 0) == THERMAL_RESUME);
+    CHECK(thermal_wait_step(11000, 92, 0) == THERMAL_REBOOT);
+    CHECK(thermal_wait_step(INT_MIN, 92, 119) == THERMAL_WAIT);
+    CHECK(thermal_wait_step(INT_MIN, 92, 120) == THERMAL_RESUME);
 }

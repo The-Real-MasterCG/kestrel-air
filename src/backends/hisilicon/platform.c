@@ -105,9 +105,13 @@ void platform_led_set(int red, int on) {
     close(fd);
 }
 
-// Not yet: the CV610's pipeline is not taken down and brought up again here.
-int platform_camera_can_power_off(void) { return 0; }
-int platform_camera_power_off(void) { return -1; }
+// Heat protection's camera off: the pipeline taken down in this process, as a
+// new Video Mode takes it down (app_set_sensor_res: camera_pipeline_destroy,
+// camera_system_deinit) - the one way the CV610's camera starts again without
+// a reboot - and brought back by camera_pipeline_create. Its VI, ISP, VPSS and
+// encoder stop; the sensor's supply and clock are the board's, not switched.
+int platform_camera_can_power_off(void) { return 1; }
+int platform_camera_power_off(void) { return 0; }
 
 int platform_radio_board_controls(void) { return 1; }
 // The radio clock off the radio's frame (radio/frameclock.c): the video's

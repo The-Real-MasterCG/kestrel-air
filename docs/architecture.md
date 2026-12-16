@@ -83,14 +83,22 @@ it:
   `platform_camera_power_off` (`platform/platform.h`). The video thread has
   destroyed the encoder, and the AE and AWB services are paused, before it is
   called; the next `camera_pipeline_create` brings the camera back. The AR9311
-  backend runs fpvOS's `ar9311-camera-unload` where the OS has it. A backend
-  that cannot returns 0, and the stage is skipped.
+  backend runs fpvOS's `ar9311-camera-unload` where the OS has it. The
+  HiSilicon one (the Lite, the Lite+) takes its pipeline down in the process,
+  as a new Video Mode does - its camera cannot start again in a new process
+  without a reboot - so its VI, ISP, VPSS and encoder stop, not the sensor's
+  supply. A backend that cannot returns 0, and the stage is skipped.
 - The radio: the launcher. It sets `KA_THERMAL_HOLD` to a file; kestrel-air
   writes there the temperature, in C, below which it is to be started again,
   and exits with status 75 (`THERMAL_EXIT_RADIO`). The launcher then switches
   the radio off (for the AR8030: its reset held), keeps the 110 C reboot, and
   once the SoC is below that temperature switches the radio back on and starts
-  kestrel-air again. Without `KA_THERMAL_HOLD` the stage is skipped.
+  kestrel-air again. Without `KA_THERMAL_HOLD` the stage is skipped. A
+  launcher with no way of its own to read the SoC (the Lite's sensor is a
+  register) waits with `kestrel-air --thermal-wait C`, which only reads it
+  once a second, keeps the 110 C reboot and exits 0 below C (or after 120 s
+  with no reading); and where the camera cannot start twice (the Lite), the
+  launcher reboots then rather than start kestrel-air again.
 
 ## Tests
 

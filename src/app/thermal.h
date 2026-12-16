@@ -30,3 +30,12 @@ typedef struct {
 } thermal_inputs;
 
 enum thermal_action thermal_decide(const thermal_inputs *in);
+
+// The radio stage's wait, where the launcher has no way of its own to read
+// the SoC (the Lite's sensor is a register: backends/hisilicon/platform.c):
+// kestrel-air --thermal-wait C, once a second, until the SoC is below C.
+#define THERMAL_REBOOT_X100 11000    // radio/adc.c's reboot, as stock's
+#define THERMAL_WAIT_UNREAD_S 120    // no reading this long: the radio back anyway
+enum thermal_wait { THERMAL_WAIT, THERMAL_RESUME, THERMAL_REBOOT };
+// unread_s: seconds without a reading, in a row.
+enum thermal_wait thermal_wait_step(int temp_x100, int resume_c, int unread_s);

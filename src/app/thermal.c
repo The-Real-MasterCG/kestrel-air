@@ -15,3 +15,10 @@ enum thermal_action thermal_decide(const thermal_inputs *in) {
     if (in->can_camera && in->camera_c > 0 && t >= in->camera_c * 100) return THERMAL_CAMERA_OFF;
     return THERMAL_NONE;
 }
+
+enum thermal_wait thermal_wait_step(int t, int resume_c, int unread_s) {
+    // No reading to wait on: back after a while, so that the unit can still be found.
+    if (t == INT_MIN) return unread_s >= THERMAL_WAIT_UNREAD_S ? THERMAL_RESUME : THERMAL_WAIT;
+    if (t >= THERMAL_REBOOT_X100) return THERMAL_REBOOT;
+    return t < resume_c * 100 ? THERMAL_RESUME : THERMAL_WAIT;
+}
