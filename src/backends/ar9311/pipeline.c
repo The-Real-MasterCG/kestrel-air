@@ -77,6 +77,9 @@ static int sensor_mode(char *mode, size_t size) {
     }
     return ok ? 0 : -1;
 }
+// Rotate as last asked (camera_set_sensor_angle), for drivers loaded since.
+static int sensor_angle;
+static void apply_sensor_angle(void);
 int camera_pipeline_create(char sensor, short w, short h, char rate, int slices) {
     char p[128], want[16], cmd[64];
     (void)sensor; (void)slices;
@@ -94,6 +97,11 @@ int camera_pipeline_create(char sensor, short w, short h, char rate, int slices)
             return -1;
         }
         image_apply_all();
+        // The drivers are new, and their mirror and flip with them: Rotate
+        // was set before this (camera/pipeline.h), on the ones just unloaded,
+        // and a change of mode (1080p60 <-> 720p) turned the picture back
+        // the right way up for a camera mounted upside down.
+        apply_sensor_angle();
     }
     capture_w = w; capture_h = h;
     if (camera_sensor_probe() || ar9311_node("ar-cvisp", p, sizeof(p)) ||
@@ -123,6 +131,11 @@ void camera_system_deinit(void) { }
 // flip, fpvOS sc231ai's V4L2 controls, which it applies at each stream start
 // too. Its Bayer phase stays in all four (bench 2026-11-04).
 void camera_set_sensor_angle(int angle) {
+    sensor_angle = angle;
+    apply_sensor_angle();
+}
+static void apply_sensor_angle(void) {
+    const int angle = sensor_angle;
     char path[128];
     if (ar9311_node(camera_sensor_name(), path, sizeof(path))) return;
     int fd = open(path, O_RDWR | O_CLOEXEC);
