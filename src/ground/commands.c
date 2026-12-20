@@ -75,6 +75,7 @@ static void *apply_thread(void *arg) {
     cfg_set("ch0_width", sw);
     cfg_set("ch0_height", sh);
     cfg_set("ch0_fps", sf);
+    if (cfg_get("ch0_focus_en", 0) != s[0x16]) video_focus_changed();
     cfg_set("ch0_focus_en", s[0x16]);
     cfg_set("ch1_width", w1);
     cfg_set("ch1_height", h1);
@@ -257,7 +258,7 @@ void dispatch(const uint8_t *p, int len) {
     case 0x08:
         if (len >= 7) set_chn_res(p[1], p[2] | p[3] << 8, p[4] | p[5] << 8, p[6]);
         break;
-    case 0x0e: if (len >= 3 && p[1] == 0) { cfg_set("ch0_focus_en", p[2]); cfg_save(); } break;
+    case 0x0e: if (len >= 3 && p[1] == 0) { cfg_set("ch0_focus_en", p[2]); cfg_save(); video_focus_changed(); } break;
     case 0x10: init_cfg(p, len); break;
     case 0x12: shared.cam_flag = 0; break;
     case 0x16: cfg_set("rec_pack_durtion", v); cfg_save(); break;

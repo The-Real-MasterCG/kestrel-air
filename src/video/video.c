@@ -52,6 +52,11 @@ int width = 1920, height = 1080, fps = 100, src_fps = 100;   // fps: encoded, sr
 pthread_mutex_t venc_mtx = PTHREAD_MUTEX_INITIALIZER;
 volatile int venc_running, venc_kbps, venc_fps;
 volatile int venc_recreate;      // ours: tune_poll asks the read loop for a new channel
+// Focus Mode changed by the ground: the read loop takes it at its next turn,
+// not when the bitrate next settles (its ask of roi_update), which a link
+// that keeps resending may put off for minutes.
+static volatile int focus_changed;
+void video_focus_changed(void) { focus_changed = 1; }
 int roi_cache[4] = { -1, -1, -1, -1 };
 volatile uint32_t left_frames;   // encoder backlog, as the drop thread sees it
 volatile int busy;               // bit1 local backlog, bit2 link down
@@ -231,6 +236,10 @@ static void *read_thread(void *arg) {
                 roi_cache[0] = -1;
             }
             continue;
+        }
+        if (focus_changed) {
+            focus_changed = 0;
+            roi_update(1);
         }
 
         // The rate: up by 512 kbps at a time towards the target, down to

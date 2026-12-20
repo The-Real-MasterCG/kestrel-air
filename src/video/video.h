@@ -19,6 +19,7 @@ int  video_kbps(void);      // the encoder's bitrate now
 int  video_tgt_fps(void);
 int  video_send_start(void);
 int  video_send_stop(void);
+void video_focus_changed(void);          // ch0_focus_en changed: applied at the read loop's next turn
 void video_set_format(int w, int h, int fps, int sensor_fps);
 int  video_low_delay_lines(void);        // for camera_set_low_delay_lines
 // Strips (KA_CMD_STRIPS): the strips a picture is to be encoded in (0 or 1:
