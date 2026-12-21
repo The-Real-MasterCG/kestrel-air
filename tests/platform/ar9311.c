@@ -45,11 +45,14 @@ int main(void) {
     assert(w == 1920 && h == 1080 && f == 60);   // without the driver's 720p modes
     has_720p90 = 1;
     check_modes();
-    assert(!strcmp(platform_modes(), "1920x1080@60,1280x720@90"));
-    /* 720p60 is a crop of the picture: 1080p60 shows all of it. */
+    assert(!strcmp(platform_modes(), "1920x1080@60,1280x720@60,1280x720@90"));
+    /* 720p60: the 720 rows at 60, as asked; 30 or 50 run it too. */
     w = 1280; h = 720; f = 60;
     platform_format(&w, &h, &f);
-    assert(w == 1920 && h == 1080 && f == 60);
+    assert(w == 1280 && h == 720 && f == 60 && platform_sensor_fps(f) == 60);
+    w = 1280; h = 720; f = 30;
+    platform_format(&w, &h, &f);
+    assert(w == 1280 && h == 720 && f == 60);
     /* A goggle that asks for the Ascents' 720p100 (1280x720@120) gets 720p90. */
     w = 1280; h = 720; f = 120;
     platform_format(&w, &h, &f);
@@ -60,7 +63,7 @@ int main(void) {
     /* With the faster clock: 720p100 at 100, kept as asked (@120); 90 stays 90. */
     has_720p100 = 1;
     check_modes();
-    assert(!strcmp(platform_modes(), "1920x1080@60,1280x720@90,1280x720@120"));
+    assert(!strcmp(platform_modes(), "1920x1080@60,1280x720@60,1280x720@90,1280x720@120"));
     w = 1280; h = 720; f = 120;
     platform_format(&w, &h, &f);
     assert(w == 1280 && h == 720 && f == 120 && platform_sensor_fps(f) == 100);
@@ -72,6 +75,6 @@ int main(void) {
     assert(w == 1280 && h == 720 && f == 90 && platform_sensor_fps(f) == 90);
     w = 1280; h = 720; f = 60;
     platform_format(&w, &h, &f);
-    assert(w == 1920 && h == 1080 && f == 60);
+    assert(w == 1280 && h == 720 && f == 60 && platform_sensor_fps(f) == 60);
     return 0;
 }

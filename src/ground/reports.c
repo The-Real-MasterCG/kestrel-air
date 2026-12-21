@@ -184,7 +184,7 @@ static void send_info(void) {
     // those (wb: kelvin presets, wb_lock: Lock current). strips=: where the
     // encoder has them, how many a picture is in now and the most. modes=: the
     // live view's requests it runs, where not the stock four and its 864p ones
-    // (the P1: 1080p60, 720p90 where its sensor driver has it, 720p100 where it
+    // (the P1: 1080p60, 720p60 and 720p90 where its sensor driver has them, 720p100 where it
     // has the faster clock too); a goggle's Video Mode offers only those.
     // run=: new at each start, so the ground sends its settings again.
     // fov=: each of those modes' share of the sensor's width, percent (the
