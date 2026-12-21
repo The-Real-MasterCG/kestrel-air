@@ -434,6 +434,15 @@ int venc_create(int kbps) {
     if(capture_fd<0) fail("open camera");
     kbps=kbps<128?128:kbps>40000?40000:kbps;   // the encoder's own range, as the Lite's; radio_tgt_bitrate keeps to the link and the goggle's cap
 	struct v4l2_format cf = { .type = CAPTURE };
+	// 720p60: the whole picture, scaled down by the capture driver (fpvOS
+	// ar-cvisp 0014); any other mode the frame itself, asked as 0x0, which
+	// undoes a 720p60 before it (1080p60 runs the same sensor mode, so the
+	// drivers stay loaded and keep the size last set). A driver without
+	// scaling answers every S_FMT with the frame.
+	cf.fmt.pix_mp.width = ar9311_capture_scaled() ? (unsigned)width : 0;
+	cf.fmt.pix_mp.height = ar9311_capture_scaled() ? (unsigned)height : 0;
+	cf.fmt.pix_mp.pixelformat = V4L2_PIX_FMT_YUV420M;
+	checked(capture_fd, VIDIOC_S_FMT, &cf, "camera S_FMT");
 	checked(capture_fd, VIDIOC_G_FMT, &cf, "camera G_FMT");
 	struct v4l2_pix_format_mplane *f = &cf.fmt.pix_mp;
 	if (f->pixelformat != V4L2_PIX_FMT_YUV420M || f->num_planes != PLANES) {

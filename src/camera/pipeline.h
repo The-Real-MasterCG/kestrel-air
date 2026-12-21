@@ -20,6 +20,7 @@ void camera_capture_size(int *w, int *h);
 int  camera_has_864p120(void);
 int  camera_has_720p90(void);                 // ours: 720p at 90 fps (the P1's SC231AI rows), not 100
 int  camera_has_720p100(void);                // ours: and at 100, on its faster clock (fpvOS 2026.12)
+int  camera_has_scaled_720p(void);            // ours: 720p60 as the whole 1080p60 picture scaled down (fpvOS ar-cvisp output 3)
 // Ours: the share of the sensor's width a mode's picture shows, percent
 // (100: the whole width, scaled or not; less: a centred window or crop), as
 // a goggle asks for the mode (720p100 at 120). 0 where not known.

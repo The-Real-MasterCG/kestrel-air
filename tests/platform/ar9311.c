@@ -10,6 +10,8 @@ static int has_720p90;   // fpvOS sc231ai's mode parameter, which the camera loo
 int camera_has_720p90(void) { return has_720p90; }
 static int has_720p100;  // and 100 among its 720 rows' rates (the faster clock)
 int camera_has_720p100(void) { return has_720p100; }
+static int has_scaled;   // fpvOS ar-cvisp's output 3 (1280x720 from the frame)
+int camera_has_scaled_720p(void) { return has_scaled; }
 /* Its info's modes= names each mode it runs, each run as asked (720p100 at
  * 100, asked for as @120 as of the Ascents): a goggle offers no other. */
 static void check_modes(void) {
@@ -45,14 +47,11 @@ int main(void) {
     assert(w == 1920 && h == 1080 && f == 60);   // without the driver's 720p modes
     has_720p90 = 1;
     check_modes();
-    assert(!strcmp(platform_modes(), "1920x1080@60,1280x720@60,1280x720@90"));
-    /* 720p60: the 720 rows at 60, as asked; 30 or 50 run it too. */
+    assert(!strcmp(platform_modes(), "1920x1080@60,1280x720@90"));
+    /* Without the scaling driver, 720p60 runs 1080p60 (the rows at 60 are a crop). */
     w = 1280; h = 720; f = 60;
     platform_format(&w, &h, &f);
-    assert(w == 1280 && h == 720 && f == 60 && platform_sensor_fps(f) == 60);
-    w = 1280; h = 720; f = 30;
-    platform_format(&w, &h, &f);
-    assert(w == 1280 && h == 720 && f == 60);
+    assert(w == 1920 && h == 1080 && f == 60);
     /* A goggle that asks for the Ascents' 720p100 (1280x720@120) gets 720p90. */
     w = 1280; h = 720; f = 120;
     platform_format(&w, &h, &f);
@@ -60,6 +59,16 @@ int main(void) {
     w = 1920; h = 1080; f = 120;
     platform_format(&w, &h, &f);
     assert(w == 1920 && h == 1080 && f == 60);
+    /* With it: 720p60 as asked, the whole picture scaled; 30 or 50 run it too. */
+    has_scaled = 1;
+    check_modes();
+    assert(!strcmp(platform_modes(), "1920x1080@60,1280x720@60,1280x720@90"));
+    w = 1280; h = 720; f = 60;
+    platform_format(&w, &h, &f);
+    assert(w == 1280 && h == 720 && f == 60 && platform_sensor_fps(f) == 60);
+    w = 1280; h = 720; f = 30;
+    platform_format(&w, &h, &f);
+    assert(w == 1280 && h == 720 && f == 60);
     /* With the faster clock: 720p100 at 100, kept as asked (@120); 90 stays 90. */
     has_720p100 = 1;
     check_modes();

@@ -80,12 +80,18 @@ static int sensor_mode(char *mode, size_t size) {
 // Rotate as last asked (camera_set_sensor_angle), for drivers loaded since.
 static int sensor_angle;
 static void apply_sensor_angle(void);
+// 720p60 is the whole 1080p60 picture scaled down (camera_has_scaled_720p):
+// the sensor runs 1080p60 and the capture node delivers 1280x720.
+static int scaled;
+int ar9311_capture_scaled(void) { return scaled; }
 int camera_pipeline_create(char sensor, short w, short h, char rate, int slices) {
     char p[128], want[16], cmd[64];
     (void)sensor; (void)slices;
     if (!((w == 1920 && h == 1080 && rate == 60) ||
           (w == 1280 && h == 720 && (rate == 60 || rate == 90 || rate == 100)))) return -1;
-    snprintf(want, sizeof(want), "%dp%d", h, rate);
+    scaled = w == 1280 && h == 720 && rate == 60;
+    if (scaled) snprintf(want, sizeof(want), "1080p60");
+    else snprintf(want, sizeof(want), "%dp%d", h, rate);
     if (sensor_mode(loaded_mode, sizeof(loaded_mode))) loaded_mode[0] = 0;
     if (strcmp(loaded_mode, want)) {
         printf("camera: sensor mode %s -> %s, reloading the camera drivers\n",
@@ -157,12 +163,15 @@ int camera_sensor_type(void) { return 0; } // No verified stock protocol sensor 
 int camera_sensor_angle_tuning(void) { return 0; }
 void camera_capture_size(int *w, int *h) { *w = capture_w; *h = capture_h; }
 int camera_has_864p120(void) { return 0; }
-// Nothing on the way to the encoder scales (the CVISP's output size only
-// windows it, 2026-11-18): a picture is that many of the sensor's 1920
-// columns, centred - 1080p all of them, 720p the centre 1280 (67%).
+// 1080p shows all of the sensor's 1920 columns, and 720p60 all of them too,
+// scaled down (camera_has_scaled_720p). 720p90 and 720p100 are the sensor's
+// 720 rows at those rates, of which the encoder codes the centre 1280 columns
+// (67%): there the CVISP's output 1 only windows (2026-11-18), and its scaling
+// output 3 would squeeze 1920x720 into 1280x720.
 int camera_mode_fov(int w, int h, int fps) {
-    (void)fps;
-    return (w == 1920 && h == 1080) || (w == 1280 && h == 720) ? (w * 100 + 960) / 1920 : 0;
+    if (w == 1920 && h == 1080) return 100;
+    if (w != 1280 || h != 720) return 0;
+    return fps <= 60 && camera_has_scaled_720p() ? 100 : 67;
 }
 int camera_has_864p144(void) { return 0; }
 // The camera lock (camera/camlock.c): the sensor's vertical blanking,
@@ -253,6 +262,24 @@ int camera_has_720p90(void) {
         snprintf(path, sizeof(path), "/sys/module/%s/parameters/mode", camera_sensor_name());
         seen = access(path, F_OK) == 0;
     }
+    return seen;
+}
+// Scaled 720p: fpvOS ar-cvisp's output 3 (ar9311-capture 0014), which takes a
+// 1280x720 format from a 1920x1080 frame (or 1920x720: either is within its
+// halving). Asked of the capture node once it is there, and kept once seen.
+int camera_has_scaled_720p(void) {
+    static int seen;
+    char path[128];
+    if (seen || ar9311_node("ar-cvisp", path, sizeof(path))) return seen;
+    int fd = open(path, O_RDWR | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) return 0;
+    struct v4l2_format f = { .type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE };
+    f.fmt.pix_mp.width = 1280;
+    f.fmt.pix_mp.height = 720;
+    f.fmt.pix_mp.pixelformat = V4L2_PIX_FMT_YUV420M;
+    if (ioctl(fd, VIDIOC_TRY_FMT, &f) == 0)
+        seen = f.fmt.pix_mp.width == 1280 && f.fmt.pix_mp.height == 720;
+    close(fd);
     return seen;
 }
 // 720p100: the same rows at 100, on the sensor's faster clock (fpvOS sc231ai
