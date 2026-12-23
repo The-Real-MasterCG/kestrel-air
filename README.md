@@ -41,8 +41,9 @@ LEAD the camera is held at half the screen's rate and every picture is shown
 twice, where 60 fps on such a screen is shown unevenly. 1080p100 in step is
 smoother still and quicker; 50 fps gives each picture about twice its bits.
 The P1 Air has it with either of its cameras, where fpvOS's driver lists the
-rate (the SC231AI's; the NT99235's from fpvOS's ar9311-capture 0016). Not run
-on a unit yet.
+rate (the SC231AI's; the NT99235's from fpvOS's ar9311-capture 0016). Run on
+a P1 Air (SC231AI) with a VRX Pro at 1080p50 only: 50.0 pictures a second, held
+to a 100 Hz screen, about 1 in 20 shown late. There is no 4:3 at 50.
 
 ## How to Build
 It calls the Hi3516CV610 MPI libraries (MPI, ISP and its algorithm

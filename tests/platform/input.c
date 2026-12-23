@@ -10,6 +10,7 @@ int camera_has_720p90(void) { return 0; }   // platform_format's: the camera is 
 int camera_has_720p100(void) { return 0; }
 int camera_has_scaled_720p(void) { return 0; }
 int camera_has_50fps(void) { return 0; }
+const char *camera_modes_4x3(void) { return ""; }
 int __wrap_ioctl(int fd, unsigned long request, ...) {
     assert(fd == 42);
     assert(request == EVIOCGKEY((KEY_MAX + 8) / 8));

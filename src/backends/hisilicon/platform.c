@@ -1,5 +1,6 @@
 #include "platform/platform.h"
 #include "camera/pipeline.h"
+#include "camera/aspect.h"
 #include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
@@ -30,6 +31,8 @@ void platform_record_init(void) {
 }
 
 void platform_format(int *w, int *h, int *fps) {
+    // 4:3; its 16:9 like, below, where the camera has none.
+    if (aspect_is_4x3(*w, *h) && aspect_pick(camera_modes_4x3(), w, h, fps)) return;
     if (*w == 1536 && *h == 864 && *fps >= 144 && camera_has_864p144()) {
         *fps = 144;
         return;

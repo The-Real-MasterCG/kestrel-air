@@ -1,6 +1,7 @@
 // P1 wiring belongs to Linux's device tree, not HiSilicon MMIO or GPIO numbers.
 #include "platform/platform.h"
 #include "camera/pipeline.h"
+#include "camera/aspect.h"
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,7 +29,9 @@ void platform_record_init(void) { /* Storage is mounted by the OS. */ }
 // 1080p60. At 50, for a 100 Hz screen (each picture twice, kestrel-gnd's
 // Refresh Sync LEAD), the same two whole pictures run 1080p50, where the
 // driver has it (camera_has_50fps).
+// 4:3 is the middle of any of those but the 50 fps ones: camera_modes_4x3.
 void platform_format(int *w, int *h, int *fps) {
+    if (aspect_is_4x3(*w, *h) && aspect_pick(camera_modes_4x3(), w, h, fps)) return;
     const int whole = *fps == 50 && camera_has_50fps() ? 50 : 60;
     if (*w == 1280 && *h == 720) {
         if (*fps <= 60 && camera_has_scaled_720p()) { *fps = whole; return; }
@@ -38,7 +41,7 @@ void platform_format(int *w, int *h, int *fps) {
     *w = 1920; *h = 1080; *fps = whole;
 }
 int platform_fixed_format(void) { return 1; }
-int platform_sensor_fps(int fps) { return fps == 120 ? 100 : fps == 90 ? 90 : fps == 50 ? 50 : 60; }
+int platform_sensor_fps(int fps) { return fps == 120 || fps == 100 ? 100 : fps == 90 ? 90 : fps == 50 ? 50 : 60; }
 // The modes it runs, as a goggle asks for them: 1080p60, 720p60 where the
 // capture driver scales, with fpvOS sc231ai's 720p modes 720p90, and with its
 // faster clock 720p100 (1280x720@120), and both whole pictures at 50 where the

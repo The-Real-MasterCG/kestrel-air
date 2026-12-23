@@ -13,6 +13,7 @@
 #include "kestrel_air.h"
 #include "camera/camlock.h"
 #include "camera/pipeline.h"
+#include "camera/aspect.h"
 
 #include <dlfcn.h>
 #include <errno.h>
@@ -54,14 +55,17 @@ static const camera_sensor sensors[] = {
     { "os02k10", "libsns_os02k10.so", "g_sns_os02k10_obj", 1480, 0x300a, { 0x53, 0x02 }, 7, 0, 0, 1856, 1044, 1536, 864 },
 };
 static const camera_sensor *sns = &sensors[0];
+#define OS02K10    (&sensors[1])
 const char *camera_sensor_name(void) { return sns->name; }
 int camera_sensor_type(void) { return sns->type; }
 int camera_sensor_angle_tuning(void) { return sns->angle_tuning; }
 #define SNS_I2C    0
 #define SNS_ADDR   0x36
 // Ours: the sensor's output - its whole 1920x1080, or at 120 or 144 fps its
-// driver's window (camera_has_864p120, camera_has_864p144).
+// driver's window (camera_has_864p120, camera_has_864p144) - or the middle of
+// it the MIPI receiver keeps of the sensor's sns_w x sns_h (window_4x3).
 static int cap_w = 1920, cap_h = 1080;
+static int sns_w = 1920, sns_h = 1080;
 #define CAP_W      cap_w
 #define CAP_H      cap_h
 
@@ -174,6 +178,8 @@ static int mipi_setup(void) {
     attr.devno = dev;
     attr.input_mode = INPUT_MODE_MIPI;
     attr.data_rate = MIPI_DATA_RATE_X1;
+    attr.img_rect.x = (sns_w - CAP_W) / 2;    // even, both: the Bayer order stays
+    attr.img_rect.y = (sns_h - CAP_H) / 2;
     attr.img_rect.width = CAP_W;
     attr.img_rect.height = CAP_H;
     attr.mipi_attr.input_data_type = DATA_TYPE_RAW_10BIT;
@@ -371,6 +377,38 @@ int camera_has_864p120(void) {
     return known[i];
 }
 
+// Ours: 4:3 - the middle of the picture (aspect.h). The OS02K10 reads it as a
+// window of its own, 1408x1056 at 100 or 120 fps, where fpvOS's driver has it
+// (os02k10_4x3). The others run one of their 16:9 modes and the MIPI receiver
+// cuts the sides off (window_4x3), nothing of the sensor's changed: 1408x1056 of
+// the whole 1080p, or 1152x864 of the CV2004's 120 fps window. VPSS makes the
+// smaller sizes from those.
+const char *camera_modes_4x3(void) {
+    static const char *known[] = { NULL, NULL };
+    const int i = (int)(sns - sensors);
+    if (!known[i]) {
+        if (sns == OS02K10) {
+            void *h = dlopen(sns->lib, RTLD_NOW);
+            known[i] = h && dlsym(h, "os02k10_4x3") ? "1408x1056@100,1408x1056@120,1152x864@120,960x720@120" : "";
+            if (h) dlclose(h);
+        } else {
+            known[i] = camera_has_864p120() ? "1408x1056@100,1152x864@120,960x720@100" : "1408x1056@100,960x720@100";
+        }
+        printf("camera: 4:3 (%s): %s\n", sns->name, *known[i] ? known[i] : "not in this sensor's driver");
+    }
+    return known[i];
+}
+
+// The camera's side of a 4:3 mode: what the sensor sends (sw x sh) and the
+// middle of it that is kept (cw x ch), the picture before VPSS.
+static void window_4x3(int h, int rate, int *sw, int *sh, int *cw, int *ch) {
+    *cw = 1408; *ch = 1056;
+    if (sns == OS02K10) { *sw = *cw; *sh = *ch; return; }
+    if (h == 864) { *cw = 1152; *ch = 864; }
+    *sw = rate == 120 ? sns->win120_w : 1920;
+    *sh = rate == 120 ? sns->win120_h : 1080;
+}
+
 // Ours: 864p144 - 1536x864 at 144 fps, for 144 Hz screens: the OS02K10's
 // 1536x864 window (80%, centred) read at 144 fps, where fpvOS's driver has it
 // (os02k10_144fps). The CV2004 has none: at its fixed row time a 144 fps
@@ -388,6 +426,12 @@ int camera_mode_fov(int w, int h, int fps) {
         return ww > 0 ? (ww * 100 + 960) / 1920 : 0;
     }
     if (w == KA_1080P120_W && h == KA_1080P120_H) return (w * 100 + 960) / 1920;
+    if (aspect_is_4x3(w, h)) {
+        if (!aspect_has(camera_modes_4x3(), w, h, fps)) return 0;
+        int sw, sh, cw, ch;
+        window_4x3(h, fps, &sw, &sh, &cw, &ch);
+        return (cw * 100 + 960) / 1920;
+    }
     return (w == 1920 && h == 1080) || (w == 1280 && h == 720) || (w == 2560 && h == 1440) ? 100 : 0;
 }
 
@@ -522,8 +566,8 @@ static int isp_setup(void) {
     memset(&pub, 0, sizeof(pub));
     pub.wnd_rect.width = CAP_W;
     pub.wnd_rect.height = CAP_H;
-    pub.sns_size.width = CAP_W;
-    pub.sns_size.height = CAP_H;
+    pub.sns_size.width = sns_w;    // and from this
+    pub.sns_size.height = sns_h;
     pub.frame_rate = fps;          // the sensor driver picks its mode from this
     // Read out turned by 180 degrees, the CV2004's RGGB starts on blue.
     pub.bayer_format = (!sns->bayer_follows_angle || sns_angle > 0) ? OT_ISP_BAYER_BGGR : OT_ISP_BAYER_RGGB;
@@ -601,7 +645,11 @@ int camera_pipeline_create(char sensor, short width, short height, char framerat
     fps = (unsigned char)framerate;
     cap_w = fps == 144 && sns->win144_w ? sns->win144_w : fps == 120 ? sns->win120_w : 1920;
     cap_h = fps == 144 && sns->win144_w ? sns->win144_h : fps == 120 ? sns->win120_h : 1080;
-    printf("camera: capture %dx%d@%d -> %dx%d\n", CAP_W, CAP_H, fps, out_w, out_h);
+    sns_w = cap_w; sns_h = cap_h;
+    if (aspect_is_4x3(width, height)) window_4x3(height, fps, &sns_w, &sns_h, &cap_w, &cap_h);
+    printf("camera: capture %dx%d@%d", CAP_W, CAP_H, fps);
+    if (sns_w != cap_w || sns_h != cap_h) printf(" of the sensor's %dx%d", sns_w, sns_h);
+    printf(" -> %dx%d\n", out_w, out_h);
 
     if (sys_setup() || mipi_setup() || vi_setup() || isp_setup() || vpss_setup())
         return -1;

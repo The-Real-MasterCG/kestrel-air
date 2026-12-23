@@ -34,6 +34,9 @@ int  camera_has_1080p120(void);
 // Ours: 1080p and 720p at 50 fps, the whole picture: every picture twice on a
 // 100 Hz screen, held in step by the camera lock.
 int  camera_has_50fps(void);
+// Ours: the 4:3 modes the camera runs, the middle of its picture (aspect.h):
+// "1408x1056@100,960x720@100". "" where it has none.
+const char *camera_modes_4x3(void);
 int  camera_sensor_probe(void);               // ours: find the sensor before the first pipeline
 uint32_t camera_readout_us(void);             // ours: the sensor's readout of the picture's rows, us
 // Ours, for the camera lock (camera/camlock.c): whether the running sensor's

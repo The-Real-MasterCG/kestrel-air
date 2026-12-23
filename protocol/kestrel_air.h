@@ -44,7 +44,9 @@
 // (us: each row's, as AE has it now), 864p144=1 (it has that mode), 1080p120=1
 // (it has 1856x1044@120, a ground's "1080p120": 97% of the sensor's width,
 // unscaled; a 1920x1080@120 request stays 1080p100, as stock), 50fps=1 (it has
-// 1920x1080@50 and 1280x720@50, the whole picture), 720p90=1
+// 1920x1080@50 and 1280x720@50, the whole picture), 4x3= (the 4:3
+// live views it has, "1408x1056@100,960x720@120": the middle of the picture,
+// asked for by SET_CHN_RES at that size and rate), 720p90=1
 // (it has 1280x720@90; a 1280x720@120 request runs it too, unless modes=
 // lists 1280x720@120: then 720p100, at 100), pwr400=1
 // (TX power takes 400 mW and its AUTO, 401: a board that goes to 25 dBm),

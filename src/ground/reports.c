@@ -45,6 +45,9 @@ void put_cfg_struct(uint8_t *s) {
     int16_t cct = (int16_t)cfg_get("cct", 0);
     memcpy(s + 0x0d, &cct, 2);
     s[0x0f] = (uint8_t)cfg_get("angle", 0);
+    // Stock's ratio has one value, 1 = 16:9 (its menu's one entry), and stock
+    // only logs its command (0x07). 4:3 is a live view size of its own
+    // (camera/aspect.h), so this stays as every ground knows it.
     s[0x10] = (uint8_t)cfg_get("ratio", 1);
     uint16_t v;
     v = (uint16_t)cfg_get("ch0_width", 1920);  memcpy(s + 0x11, &v, 2);
@@ -175,7 +178,7 @@ static void send_info(void) {
     memcpy(out, m, (size_t)len);
     image_isp_info isp;
     image_get_info(&isp);
-    // 720p90, 864p144, 1080p120, 50 fps, the 400 mW level (25 dBm: where the board goes that
+    // 720p90, 864p144, 1080p120, 50 fps, 4:3, the 400 mW level (25 dBm: where the board goes that
     // high, the Lite+; not the Lite's 19 or the P1's 23), the live exposure
     // cap (KA_CMD_MAX_EXP), the anti-flicker (KA_CMD_ANTIFLICKER) and strips
     // have no feature bit (the header's byte is full): said here.
@@ -191,8 +194,12 @@ static void send_info(void) {
     // P1's 720p modes are its centre 1280 columns: 67); a goggle shows it by
     // the mode's name.
     const char *cam = image_settings(), *modes = platform_modes();
-    char fov[288] = "fov=";
-    if (fov_list(fov + 4, sizeof(fov) - 5, modes ? modes : fov_default_modes())) strcat(fov, "\n");
+    // 4x3=: its 4:3 modes likewise, beside whichever 16:9 ones it has: a goggle
+    // then lists Aspect Ratio. fov= has them too.
+    const char *modes43 = camera_modes_4x3();
+    char fov[320] = "fov=", all[288];
+    snprintf(all, sizeof(all), "%s%s%s", modes ? modes : fov_default_modes(), *modes43 ? "," : "", modes43);
+    if (fov_list(fov + 4, sizeof(fov) - 5, all)) strcat(fov, "\n");
     else fov[0] = 0;
     static unsigned run;
     if (!run) run = ((unsigned)mono_us() ^ ((unsigned)getpid() << 16)) | 1u;
@@ -206,10 +213,11 @@ static void send_info(void) {
     const double cl = camlock_fastest_fps();
     if (cl > 0) snprintf(camlock, sizeof(camlock), "camlock=%.3f\n", cl);
     const int n = len + snprintf(out + len, sizeof(out) - (size_t)len,
-                                 "readout=%u\nexposure=%u\n%s%s%s%s%s%s%s%s%s%s%s%s%srun=%08x\n%s%s%s",
+                                 "readout=%u\nexposure=%u\n%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%srun=%08x\n%s%s%s",
                                  camera_readout_us(), (unsigned)isp.exp_time_us,
                                  camera_has_720p90() ? "720p90=1\n" : "",
                                  camera_has_864p144() ? "864p144=1\n" : "",
+                                 *modes43 ? "4x3=" : "", modes43, *modes43 ? "\n" : "",
                                  image_max_exposure_live() ? "maxexp=1\n" : "",
                                  image_antiflicker_live() ? "antiflicker=1\n" : "",
                                  cam ? "cam_ctrl=" : "", cam ? cam : "", cam ? "\n" : "",
