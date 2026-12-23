@@ -7,6 +7,7 @@
 #include "video/slices.h"
 #include "camera/image.h"
 #include "camera/pipeline.h"
+#include "camera/aspect.h"
 #include "backends/ar9311/camera.h"
 #include "app/state.h"
 #include "app/settings.h"
@@ -62,7 +63,8 @@ static int nstrips = 1;                  // encoders now: 1 (whole pictures), or
 // The columns coded, from a wider capture: the P1's 720p rows are 1920 wide
 // (fpvOS sc231ai), of which its centre 1280 are the picture. crop_x: the
 // luma bytes from a line's start (half that in chroma), a 64-byte multiple.
-static unsigned enc_w, crop_x;
+// The rows likewise, from crop_y on: a 4:3 picture's 1056 of 1080 (even).
+static unsigned enc_w, crop_x, crop_y;
 // Each strip codes strip_ov rows past each of its joins (KA_STRIP_OVERLAP: 16
 // by default, 0-32 in eights), which the ground cuts off again (header byte
 // KA_H_STRIP_OV): no join is at the edge a strip was coded to, where nothing
@@ -331,12 +333,12 @@ static void encoder_create(int k, const char *path, const struct v4l2_format *cf
 	ef.fmt.pix_mp.width = enc_w;
 	ef.fmt.pix_mp.height = s->h;
 	for (unsigned int j = 0; j < PLANES; j++)
-		ef.fmt.pix_mp.plane_fmt[j].sizeimage = nstrips == 1 && !crop_x ? camera[0][j].size :
+		ef.fmt.pix_mp.plane_fmt[j].sizeimage = nstrips == 1 && !crop_x && !crop_y ? camera[0][j].size :
 			(j ? (s->h + 1) / 2 : s->h) * c_stride[j];
 	checked(s->fd, VIDIOC_S_FMT, &ef, "encoder source S_FMT");
 	for (unsigned int j = 0; j < PLANES; j++) {
 		// What it reads from its rows on must be in the camera's buffer.
-		const unsigned off = (j ? s->y / 2 : s->y) * c_stride[j] + (j ? crop_x / 2 : crop_x);
+		const unsigned off = (s->y + crop_y) / (j ? 2 : 1) * c_stride[j] + (j ? crop_x / 2 : crop_x);
 		if (ef.fmt.pix_mp.plane_fmt[j].bytesperline != f->plane_fmt[j].bytesperline ||
 		    off + ef.fmt.pix_mp.plane_fmt[j].sizeimage > camera[0][j].size) {
 			fprintf(stderr, "encoder substituted stride or requires a larger source buffer\n");
@@ -439,8 +441,8 @@ int venc_create(int kbps) {
 	// undoes a 720p60 before it (1080p60 runs the same sensor mode, so the
 	// drivers stay loaded and keep the size last set). A driver without
 	// scaling answers every S_FMT with the frame.
-	cf.fmt.pix_mp.width = ar9311_capture_scaled() ? (unsigned)width : 0;
-	cf.fmt.pix_mp.height = ar9311_capture_scaled() ? (unsigned)height : 0;
+	cf.fmt.pix_mp.width = ar9311_capture_scaled() ? 1280 : 0;
+	cf.fmt.pix_mp.height = ar9311_capture_scaled() ? 720 : 0;
 	cf.fmt.pix_mp.pixelformat = V4L2_PIX_FMT_YUV420M;
 	checked(capture_fd, VIDIOC_S_FMT, &cf, "camera S_FMT");
 	checked(capture_fd, VIDIOC_G_FMT, &cf, "camera G_FMT");
@@ -450,19 +452,21 @@ int venc_create(int kbps) {
 		errno = EINVAL; fail("unsupported camera/encoder format");
 	}
 	for (unsigned int j = 0; j < PLANES; j++) c_stride[j] = f->plane_fmt[j].bytesperline;
-	// The picture's columns: all of the capture's, or its centre `width`.
-	if (f->height != (unsigned)height || f->width < (unsigned)width || (unsigned)width % 16) {
+	// The picture's columns: all of the capture's, or its centre `width`; its
+	// rows likewise (4:3).
+	if (f->height < (unsigned)height || (f->height != (unsigned)height && !aspect_is_4x3(width, height)) || f->width < (unsigned)width || (unsigned)width % 16) {
 		errno = EINVAL; fail("capture dimensions");
 	}
 	enc_w = (unsigned)width;
 	crop_x = (f->width - enc_w) / 2 & ~63u;
+	crop_y = (f->height - (unsigned)height) / 2 & ~1u;
 	// The strips: the picture's CTU rows (64) shared out, the top ones a row
 	// more where they do not divide - 5, 4, 4 and 4 rows at 1080p (the last
 	// 248 lines), 6, 6 and 5, or 9 and 8 - each joined to the next on a CTU
 	// row and coded strip_ov rows past each of its joins: 0-336, 304-592,
 	// 560-848 and 816-1080 at 4.
 	{
-		const unsigned rows = (f->height + 63) / 64;
+		const unsigned rows = ((unsigned)height + 63) / 64;
 		nstrips = strips_wanted > 1 ? strips_wanted : 1;
 		if (nstrips > STRIPS_MAX) nstrips = STRIPS_MAX;
 		if ((unsigned)nstrips > rows) nstrips = (int)rows;
@@ -471,7 +475,7 @@ int venc_create(int kbps) {
 		unsigned y = 0;
 		for (int k = 0; k < nstrips; k++) {
 			const unsigned r = rows / (unsigned)nstrips + ((unsigned)k < rows % (unsigned)nstrips);
-			const unsigned end = k == nstrips - 1 ? f->height : y + r * 64;
+			const unsigned end = k == nstrips - 1 ? (unsigned)height : y + r * 64;
 			strip[k].y = k ? y - strip_ov : 0;
 			strip[k].h = (k == nstrips - 1 ? end : end + strip_ov) - strip[k].y;
 			y += r * 64;
@@ -482,10 +486,20 @@ int venc_create(int kbps) {
 		FILE *d = fopen("/sys/module/ar_cvisp/parameters/depth", "r");
 		if (d) { if (fscanf(d, "%u", &depth) != 1) depth = 0; fclose(d); }
 		// Row 768 of 1080, as far down the picture at another height (512 of 720).
-		early_row = depth == 1 ? env_int("KA_EARLY_ROW", (int)f->height * 64 / 90) : 0;
-		if (early_row < 0 || early_row >= (int)f->height) early_row = 0;
+		early_row = (int)f->height * 64 / 90;
 		uint32_t line = 0, rows = 0, exp = 0;
-		if (early_row && ar9311_sensor_timing(&line, &rows, &exp)) early_row = 0;
+		if (depth != 1 || ar9311_sensor_timing(&line, &rows, &exp)) early_row = 0;
+		// 4:3 is fewer columns for the same rows, so the encoder is through it
+		// sooner while the camera writes no faster: it starts later, to end 2.2
+		// ms behind the camera's last row, as at 1080p (6.3 us a row of 1920).
+		// By calculation: not looked at on a unit yet.
+		else if (aspect_is_4x3(width, height)) {
+			const int row_us = (int)((uint64_t)line * rows / f->height / 1000000);
+			const int spare = (int)(63u * enc_w / 1920 * (unsigned)height / 10) - 2200;
+			early_row = (int)crop_y + height - 1 - (spare > 0 && row_us > 0 ? spare / row_us : 0);
+		}
+		if (early_row) early_row = env_int("KA_EARLY_ROW", early_row);
+		if (early_row < 0 || early_row >= (int)f->height) early_row = 0;
 		land_us = (uint32_t)((uint64_t)line * rows / 1000000) + 200;   // 16.2 ms at 1080p60
 		memset(landed_at, 0, sizeof(landed_at));
 		y_stride = f->plane_fmt[0].bytesperline;
@@ -496,11 +510,11 @@ int venc_create(int kbps) {
 		// strips are shorter and its rows narrower (1280 coded), so the
 		// encoder catches up with the camera sooner there: no lead until
 		// tested (KA_STRIP_LEAD sets one for that).
-		strip_lead = env_int("KA_STRIP_LEAD", !strcmp(camera_sensor_name(), "sc231ai") && f->height == 1080 ? 35 : 0);
+		strip_lead = env_int("KA_STRIP_LEAD", !strcmp(camera_sensor_name(), "sc231ai") && height == 1080 ? 35 : 0);
 		if (strip_lead < 0) strip_lead = 0;
 		if (strip_lead > 50) strip_lead = 50;
 		for (int k = 0; k < nmarks; k++) {
-			const int last = (int)(strip[k].y + strip[k].h - 1);
+			const int last = (int)(crop_y + strip[k].y + strip[k].h - 1);
 			const int r = last - (int)strip[k].h * strip_lead / 100;
 			mark_row[k] = nstrips == 1 ? early_row : r;
 		}
@@ -659,12 +673,8 @@ static int submit_camera(unsigned index, struct timeval stamp, int k) {
     for(unsigned j=0;j<PLANES;j++) {
         p[j].m.fd=camera[index][j].fd;
         p[j].length=p[j].bytesused=camera[index][j].size;
-        if(nstrips>1) {
-            p[j].data_offset=(j?s->y/2:s->y)*c_stride[j];
-            p[j].bytesused=p[j].data_offset+(j?(s->h+1)/2:s->h)*c_stride[j];
-        }
-        if(crop_x) {
-            p[j].data_offset+=j?crop_x/2:crop_x;
+        if(nstrips>1 || crop_x || crop_y) {
+            p[j].data_offset=(s->y+crop_y)/(j?2:1)*c_stride[j]+(j?crop_x/2:crop_x);
             p[j].bytesused=p[j].data_offset+(j?(s->h+1)/2:s->h)*c_stride[j];
         }
     }

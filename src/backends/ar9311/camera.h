@@ -2,8 +2,8 @@
 #include <stddef.h>
 #include <stdint.h>
 int ar9311_node(const char *name, char *path, size_t size);
-// The pipeline runs 720p60: the capture node is asked for 1280x720, the
-// 1080p60 frame scaled down (camera_has_scaled_720p).
+// The pipeline runs 720p60, 16:9 or 4:3: the capture node is asked for 1280x720,
+// the 1080p60 frame scaled down (camera_has_scaled_720p).
 int ar9311_capture_scaled(void);
 // The encoder takes fpvOS Wave5 0041's side QP (Focus Mode): known once one is made.
 extern int ar9311_side_qp;

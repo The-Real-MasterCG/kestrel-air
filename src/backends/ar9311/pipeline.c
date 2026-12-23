@@ -1,6 +1,7 @@
 // Linux owns sensor clocks, reset, CSI, ISP and capture buffers. The launcher
 // loads those drivers; this backend verifies the supported camera before use.
 #include "camera/pipeline.h"
+#include "camera/aspect.h"
 #include "backends/ar9311/camera.h"
 #include "camera/image.h"
 #include "camera/camlock.h"
@@ -88,9 +89,10 @@ int camera_pipeline_create(char sensor, short w, short h, char rate, int slices)
     char p[128], want[16], cmd[64];
     (void)sensor; (void)slices;
     if (!((w == 1920 && h == 1080 && rate == 60) ||
-          (w == 1280 && h == 720 && (rate == 60 || rate == 90 || rate == 100)))) return -1;
-    scaled = w == 1280 && h == 720 && rate == 60;
-    if (scaled) snprintf(want, sizeof(want), "1080p60");
+          (w == 1280 && h == 720 && (rate == 60 || rate == 90 || rate == 100)) ||
+          aspect_has(camera_modes_4x3(), w, h, rate))) return -1;
+    scaled = h == 720 && rate == 60;
+    if (scaled || h == 1056) snprintf(want, sizeof(want), "1080p60");
     else snprintf(want, sizeof(want), "%dp%d", h, rate);
     if (sensor_mode(loaded_mode, sizeof(loaded_mode))) loaded_mode[0] = 0;
     if (strcmp(loaded_mode, want)) {
@@ -170,11 +172,25 @@ int camera_has_864p120(void) { return 0; }
 // output 3 would squeeze 1920x720 into 1280x720.
 int camera_mode_fov(int w, int h, int fps) {
     if (w == 1920 && h == 1080) return 100;
+    if (aspect_is_4x3(w, h)) {
+        if (!aspect_has(camera_modes_4x3(), w, h, fps)) return 0;
+        return h == 1056 ? 73 : fps <= 60 ? 75 : 50;
+    }
     if (w != 1280 || h != 720) return 0;
     return fps <= 60 && camera_has_scaled_720p() ? 100 : 67;
 }
 int camera_has_864p144(void) { return 0; }
 int camera_has_1080p120(void) { return 0; }
+// 4:3 (camera/aspect.h): the middle of the 1080p60 picture and of each 720p one,
+// their sides left out by the encoder, which reads its rows and columns out of
+// the camera's buffer (encoder.c crop_x, crop_y): any sensor's, no driver of
+// it changed. Asked again until the 720p modes have been seen (both are kept).
+const char *camera_modes_4x3(void) {
+    static char m[64];
+    snprintf(m, sizeof(m), "1408x1056@60%s%s%s", camera_has_scaled_720p() ? ",960x720@60" : "",
+             camera_has_720p90() ? ",960x720@90" : "", camera_has_720p100() ? ",960x720@100" : "");
+    return m;
+}
 // The camera lock (camera/camlock.c): the sensor's vertical blanking,
 // settable while streaming, sets the frame length a line (14.8 us) at a time
 // - the rate's frame in lines, less the rows. The line is the subdevice's

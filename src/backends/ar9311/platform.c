@@ -1,6 +1,7 @@
 // P1 wiring belongs to Linux's device tree, not HiSilicon MMIO or GPIO numbers.
 #include "platform/platform.h"
 #include "camera/pipeline.h"
+#include "camera/aspect.h"
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,7 +27,9 @@ void platform_record_init(void) { /* Storage is mounted by the OS. */ }
 // Those two are crops, the centre 67% of the width: the rows at those rates
 // are 720 of the sensor's, which scaling would squeeze. Anything else runs
 // 1080p60.
+// 4:3 is the middle of any of those: camera_modes_4x3.
 void platform_format(int *w, int *h, int *fps) {
+    if (aspect_is_4x3(*w, *h) && aspect_pick(camera_modes_4x3(), w, h, fps)) return;
     if (*w == 1280 && *h == 720) {
         if (*fps <= 60 && camera_has_scaled_720p()) { *fps = 60; return; }
         if (*fps > 90 && camera_has_720p100()) { *fps = 120; return; }
@@ -35,7 +38,7 @@ void platform_format(int *w, int *h, int *fps) {
     *w = 1920; *h = 1080; *fps = 60;
 }
 int platform_fixed_format(void) { return 1; }
-int platform_sensor_fps(int fps) { return fps == 120 ? 100 : fps == 90 ? 90 : 60; }
+int platform_sensor_fps(int fps) { return fps == 120 || fps == 100 ? 100 : fps == 90 ? 90 : 60; }
 // The modes it runs, as a goggle asks for them: 1080p60, 720p60 where the
 // capture driver scales, with fpvOS sc231ai's 720p modes 720p90, and with its
 // faster clock 720p100 (1280x720@120). A goggle offers no other.

@@ -8,5 +8,6 @@
 int fov_list(char *out, size_t size, const char *modes);
 
 // The modes a ground offers where the air unit sends no modes=: the stock
-// four, and the ones the camera has (camera_has_864p120/144, camera_has_1080p120).
+// four, and the ones the camera has (camera_has_864p120/144,
+// camera_has_1080p120). The 4:3 ones are camera_modes_4x3's.
 const char *fov_default_modes(void);

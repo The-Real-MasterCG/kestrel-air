@@ -12,6 +12,8 @@ static int has_720p100;  // and 100 among its 720 rows' rates (the faster clock)
 int camera_has_720p100(void) { return has_720p100; }
 static int has_scaled;   // fpvOS ar-cvisp's output 3 (1280x720 from the frame)
 int camera_has_scaled_720p(void) { return has_scaled; }
+static const char *modes43 = "";   // the camera's 4x3= list
+const char *camera_modes_4x3(void) { return modes43; }
 /* Its info's modes= names each mode it runs, each run as asked (720p100 at
  * 100, asked for as @120 as of the Ascents): a goggle offers no other. */
 static void check_modes(void) {
@@ -85,5 +87,20 @@ int main(void) {
     w = 1280; h = 720; f = 60;
     platform_format(&w, &h, &f);
     assert(w == 1280 && h == 720 && f == 60 && platform_sensor_fps(f) == 60);
+    /* 4:3: a size it has at its rate, one it has not as its first, and without
+     * the list the 16:9 like. */
+    w = 1408; h = 1056; f = 120;
+    platform_format(&w, &h, &f);
+    assert(w == 1920 && h == 1080 && f == 60);
+    modes43 = "1408x1056@60,960x720@60,960x720@90,960x720@100";
+    w = 1408; h = 1056; f = 120;
+    platform_format(&w, &h, &f);
+    assert(w == 1408 && h == 1056 && f == 60 && platform_sensor_fps(f) == 60);
+    w = 960; h = 720; f = 100;
+    platform_format(&w, &h, &f);
+    assert(w == 960 && h == 720 && f == 100 && platform_sensor_fps(f) == 100);
+    w = 1152; h = 864; f = 120;
+    platform_format(&w, &h, &f);
+    assert(w == 1408 && h == 1056 && f == 60);
     return 0;
 }

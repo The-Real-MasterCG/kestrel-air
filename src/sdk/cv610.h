@@ -131,7 +131,7 @@ typedef uint32_t mipi_wdr_mode_t;
 enum { OT_MIPI_WDR_MODE_NONE = 0 };
 
 typedef struct {
-    uint32_t rsv_0, rsv_4;
+    int32_t x, y;
     uint32_t width;
     uint32_t height;
 } img_rect_t;

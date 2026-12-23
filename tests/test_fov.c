@@ -1,6 +1,7 @@
 #include "ground/fov.h"
 #include "camera/pipeline.h"
 #include "check.h"
+#include <stdio.h>
 #include <string.h>
 
 // The camera as each backend has it (camera_mode_fov): a P1 Air (AR9311, its
@@ -14,11 +15,12 @@ int camera_mode_fov(int w, int h, int fps) {
     if (!ascent) return w == 1920 && h == 1080 ? 100 : w == 1280 && h == 720 ? (fps <= 60 ? 100 : 67) : 0;
     if (w == 1536 && h == 864) return ((fps >= 144 ? 1536 : 1856) * 100 + 960) / 1920;
     if (w == KA_1080P120_W && h == KA_1080P120_H) return 97;
+    if (w * 3 == h * 4) return 73;
     return (w == 1920 && h == 1080) || (w == 1280 && h == 720) ? 100 : 0;
 }
 
 void test_fov(void) {
-    char b[160];
+    char b[256];
     // The P1 Air: its list, each mode's share of the sensor's width.
     CHECK(fov_list(b, sizeof(b), "1920x1080@60,1280x720@60,1280x720@90,1280x720@120") > 0);
     CHECK(!strcmp(b, "1920x1080@60:100,1280x720@60:100,1280x720@90:67,1280x720@120:67"));
@@ -35,10 +37,14 @@ void test_fov(void) {
     CHECK(fov_list(b, sizeof(b), fov_default_modes()) > 0);
     CHECK(!strcmp(b, "1280x720@60:100,1280x720@120:100,1920x1080@60:100,1920x1080@120:100,"
                      "1536x864@120:97,1536x864@144:80"));
-    // The Lite+: 1080p120 too, and the whole list fits the info's (reports.c).
+    // The Lite+: 1080p120 too, and its 4:3 ones added after them
+    // (ground/reports.c): the whole list fits the info's buffer.
     has1080p120 = 1;
-    CHECK(fov_list(b, sizeof(b) - 5, fov_default_modes()) > 0);
+    char all[256];
+    snprintf(all, sizeof(all), "%s,1408x1056@100,1408x1056@120,1152x864@120,960x720@120", fov_default_modes());
+    CHECK(fov_list(b, sizeof(b) - 5, all) > 0);
     CHECK(!strcmp(b, "1280x720@60:100,1280x720@120:100,1920x1080@60:100,1920x1080@120:100,"
-                     "1536x864@120:97,1536x864@144:80,1856x1044@120:97"));
+                     "1536x864@120:97,1536x864@144:80,1856x1044@120:97,"
+                     "1408x1056@100:73,1408x1056@120:73,1152x864@120:73,960x720@120:73"));
     ascent = has120 = has144 = has1080p120 = 0;
 }

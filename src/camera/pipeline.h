@@ -31,6 +31,9 @@ int  camera_has_864p144(void);                // ours: and 864p144 (the OS02K10'
 #define KA_1080P120_W 1856
 #define KA_1080P120_H 1044
 int  camera_has_1080p120(void);
+// Ours: the 4:3 modes the camera runs, the middle of its picture (aspect.h):
+// "1408x1056@100,960x720@100". "" where it has none.
+const char *camera_modes_4x3(void);
 int  camera_sensor_probe(void);               // ours: find the sensor before the first pipeline
 uint32_t camera_readout_us(void);             // ours: the sensor's readout of the picture's rows, us
 // Ours, for the camera lock (camera/camlock.c): whether the running sensor's
