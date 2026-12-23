@@ -63,7 +63,7 @@ int camera_sensor_probe(void) { char p[128]; return ar9311_node(camera_sensor_na
 // the AE and AWB services paused, as app_set_sensor_res does first. The
 // ISP's image settings are module and debugfs state: set again after.
 static char loaded_mode[16];
-// A driver without a mode parameter (nt99235) has one mode here: 1080p60.
+// A driver without a mode parameter (nt99235 before 1080p50) has one mode: 1080p60.
 static int sensor_mode(char *mode, size_t size) {
     char path[96];
     snprintf(path, sizeof(path), "/sys/module/%s/parameters/mode", camera_sensor_name());
@@ -81,16 +81,17 @@ static int sensor_mode(char *mode, size_t size) {
 static int sensor_angle;
 static void apply_sensor_angle(void);
 // 720p60 is the whole 1080p60 picture scaled down (camera_has_scaled_720p):
-// the sensor runs 1080p60 and the capture node delivers 1280x720.
+// the sensor runs 1080p60 and the capture node delivers 1280x720. 720p50 is
+// 1080p50's, likewise.
 static int scaled;
 int ar9311_capture_scaled(void) { return scaled; }
 int camera_pipeline_create(char sensor, short w, short h, char rate, int slices) {
     char p[128], want[16], cmd[64];
     (void)sensor; (void)slices;
-    if (!((w == 1920 && h == 1080 && rate == 60) ||
-          (w == 1280 && h == 720 && (rate == 60 || rate == 90 || rate == 100)))) return -1;
-    scaled = w == 1280 && h == 720 && rate == 60;
-    if (scaled) snprintf(want, sizeof(want), "1080p60");
+    if (!((w == 1920 && h == 1080 && (rate == 50 || rate == 60)) ||
+          (w == 1280 && h == 720 && (rate == 50 || rate == 60 || rate == 90 || rate == 100)))) return -1;
+    scaled = w == 1280 && h == 720 && rate <= 60;
+    if (scaled) snprintf(want, sizeof(want), "1080p%d", rate);
     else snprintf(want, sizeof(want), "%dp%d", h, rate);
     if (sensor_mode(loaded_mode, sizeof(loaded_mode))) loaded_mode[0] = 0;
     if (strcmp(loaded_mode, want)) {
@@ -175,7 +176,6 @@ int camera_mode_fov(int w, int h, int fps) {
 }
 int camera_has_864p144(void) { return 0; }
 int camera_has_1080p120(void) { return 0; }
-int camera_has_50fps(void) { return 0; }   // the pipeline and its tuning are 60 and up
 // The camera lock (camera/camlock.c): the sensor's vertical blanking,
 // settable while streaming, sets the frame length a line (14.8 us) at a time
 // - the rate's frame in lines, less the rows. The line is the subdevice's
@@ -252,18 +252,39 @@ float camera_fastest_fps(void) {
     close(fd);
     return r ? 0 : (float)(1.0 / ((double)(sf.rows + sf.vblank_min) * sf.line_s));
 }
+// Whether the sensor's subdevice lists a rate for a size (1920 columns).
+static int sensor_lists(unsigned rows, unsigned fps) {
+    char path[128];
+    if (ar9311_node(camera_sensor_name(), path, sizeof(path))) return 0;
+    int fd = open(path, O_RDONLY | O_CLOEXEC), has = 0;
+    if (fd < 0) return 0;
+    struct v4l2_subdev_format f = { .which = V4L2_SUBDEV_FORMAT_ACTIVE, .pad = 0 };
+    if (ioctl(fd, VIDIOC_SUBDEV_G_FMT, &f) == 0) {
+        struct v4l2_subdev_frame_interval_enum e = {
+            .code = f.format.code, .width = 1920, .height = rows, .which = V4L2_SUBDEV_FORMAT_ACTIVE,
+        };
+        for (; !has && ioctl(fd, VIDIOC_SUBDEV_ENUM_FRAME_INTERVAL, &e) == 0; e.index++)
+            has = e.interval.numerator == 1 && e.interval.denominator == fps;
+    }
+    close(fd);
+    return has;
+}
+// 50 fps: the whole picture at 1080p50, a longer frame of 1080p60's lines
+// (fpvOS sc231ai, and nt99235 from ar9311-capture 0016). Kept once seen, as
+// below.
+int camera_has_50fps(void) {
+    static int seen;
+    if (!seen) seen = sensor_lists(1080, 50);
+    return seen;
+}
 // 720p90: fpvOS sc231ai's 720 rows at 90 fps, where the driver has them (its
-// mode parameter comes with them). The goggle then names its 1280x720@120
+// subdevice lists the rate; nt99235 has a mode parameter without them). The goggle then names its 1280x720@120
 // request 720p90, the rate it runs at, not the Ascent's 720p100. Once seen,
 // kept: another mode unloads the driver for a moment (ar9311-camera-load),
 // and the info sent then would take the 720p modes off the goggle's menu.
 int camera_has_720p90(void) {
     static int seen;
-    if (!seen) {
-        char path[96];
-        snprintf(path, sizeof(path), "/sys/module/%s/parameters/mode", camera_sensor_name());
-        seen = access(path, F_OK) == 0;
-    }
+    if (!seen) seen = sensor_lists(720, 90);
     return seen;
 }
 // Scaled 720p: fpvOS ar-cvisp's output 3 (ar9311-capture 0014), which takes a
@@ -289,19 +310,7 @@ int camera_has_scaled_720p(void) {
 // subdevice then lists 100 among the 720 rows' rates. Kept once seen, as above.
 int camera_has_720p100(void) {
     static int seen;
-    char path[128];
-    if (seen || ar9311_node(camera_sensor_name(), path, sizeof(path))) return seen;
-    int fd = open(path, O_RDONLY | O_CLOEXEC);
-    if (fd < 0) return 0;
-    struct v4l2_subdev_format f = { .which = V4L2_SUBDEV_FORMAT_ACTIVE, .pad = 0 };
-    if (ioctl(fd, VIDIOC_SUBDEV_G_FMT, &f) == 0) {
-        struct v4l2_subdev_frame_interval_enum e = {
-            .code = f.format.code, .width = 1920, .height = 720, .which = V4L2_SUBDEV_FORMAT_ACTIVE,
-        };
-        for (; !seen && ioctl(fd, VIDIOC_SUBDEV_ENUM_FRAME_INTERVAL, &e) == 0; e.index++)
-            seen = e.interval.numerator == 1 && e.interval.denominator == 100;
-    }
-    close(fd);
+    if (!seen) seen = sensor_lists(720, 100);
     return seen;
 }
 

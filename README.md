@@ -32,13 +32,15 @@ some picture quality for the bitrate, and it needs the Ascents' 18.x firmware;
 elsewhere the mode is not offered. On the bench, at 25.8 Mbps for 10 minutes:
 no picture skipped, 10 ms from capture to the last slice (1080p100: 11.4).
 
-### 50 fps (Lite and Lite+)
+### 50 fps
 1080p and 720p also run at 50 pictures a second, the whole picture; the info
 says `50fps=1`. It is for 100 Hz screens: with kestrel-gnd's Refresh Sync on
 LEAD the camera is held at half the screen's rate and every picture is shown
 twice, where 60 fps on such a screen is shown unevenly. 1080p100 in step is
 smoother still and quicker; 50 fps gives each picture about twice its bits.
-Not run on a unit yet. The P1 Air does not have it.
+The P1 Air has it with either of its cameras, where fpvOS's driver lists the
+rate (the SC231AI's; the NT99235's from fpvOS's ar9311-capture 0016). Not run
+on a unit yet.
 
 ## How to Build
 It calls the Hi3516CV610 MPI libraries (MPI, ISP and its algorithm

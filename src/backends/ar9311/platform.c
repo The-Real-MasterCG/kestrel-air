@@ -25,26 +25,32 @@ void platform_record_init(void) { /* Storage is mounted by the OS. */ }
 // at most, 2026-11-17), and is kept as asked, @120, as the Ascents keep it.
 // Those two are crops, the centre 67% of the width: the rows at those rates
 // are 720 of the sensor's, which scaling would squeeze. Anything else runs
-// 1080p60.
+// 1080p60. At 50, for a 100 Hz screen (each picture twice, kestrel-gnd's
+// Refresh Sync LEAD), the same two whole pictures run 1080p50, where the
+// driver has it (camera_has_50fps).
 void platform_format(int *w, int *h, int *fps) {
+    const int whole = *fps == 50 && camera_has_50fps() ? 50 : 60;
     if (*w == 1280 && *h == 720) {
-        if (*fps <= 60 && camera_has_scaled_720p()) { *fps = 60; return; }
+        if (*fps <= 60 && camera_has_scaled_720p()) { *fps = whole; return; }
         if (*fps > 90 && camera_has_720p100()) { *fps = 120; return; }
         if (*fps > 60 && camera_has_720p90()) { *fps = 90; return; }
     }
-    *w = 1920; *h = 1080; *fps = 60;
+    *w = 1920; *h = 1080; *fps = whole;
 }
 int platform_fixed_format(void) { return 1; }
-int platform_sensor_fps(int fps) { return fps == 120 ? 100 : fps == 90 ? 90 : 60; }
+int platform_sensor_fps(int fps) { return fps == 120 ? 100 : fps == 90 ? 90 : fps == 50 ? 50 : 60; }
 // The modes it runs, as a goggle asks for them: 1080p60, 720p60 where the
 // capture driver scales, with fpvOS sc231ai's 720p modes 720p90, and with its
-// faster clock 720p100 (1280x720@120). A goggle offers no other.
+// faster clock 720p100 (1280x720@120), and both whole pictures at 50 where the
+// sensor driver has it. A goggle offers no other.
 const char *platform_modes(void) {
-    static char m[64];
-    snprintf(m, sizeof(m), "1920x1080@60%s%s%s",
+    static char m[128];
+    snprintf(m, sizeof(m), "1920x1080@60%s%s%s%s%s",
              camera_has_scaled_720p() ? ",1280x720@60" : "",
              camera_has_720p90() ? ",1280x720@90" : "",
-             camera_has_720p100() ? ",1280x720@120" : "");
+             camera_has_720p100() ? ",1280x720@120" : "",
+             camera_has_50fps() ? ",1920x1080@50" : "",
+             camera_has_50fps() && camera_has_scaled_720p() ? ",1280x720@50" : "");
     return m;
 }
 // The flight controller's UART: stock's ttyS1 (serial@1504000), which fpvOS's

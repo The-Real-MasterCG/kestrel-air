@@ -12,6 +12,8 @@ static int has_720p100;  // and 100 among its 720 rows' rates (the faster clock)
 int camera_has_720p100(void) { return has_720p100; }
 static int has_scaled;   // fpvOS ar-cvisp's output 3 (1280x720 from the frame)
 int camera_has_scaled_720p(void) { return has_scaled; }
+static int has_50;       // 50 among its 1080 rows' rates
+int camera_has_50fps(void) { return has_50; }
 /* Its info's modes= names each mode it runs, each run as asked (720p100 at
  * 100, asked for as @120 as of the Ascents): a goggle offers no other. */
 static void check_modes(void) {
@@ -40,7 +42,7 @@ int main(void) {
     int w=1536,h=864,f=144;
     platform_format(&w,&h,&f);
     assert(w==1920 && h==1080 && f==60 && platform_sensor_fps(f)==60);
-    /* 50 fps is the Ascents' alone (no 50fps=1 from here): 1080p60. */
+    /* Without the driver's 1080p50: 1080p60. */
     w = 1920; h = 1080; f = 50;
     platform_format(&w, &h, &f);
     assert(w == 1920 && h == 1080 && f == 60);
@@ -63,7 +65,7 @@ int main(void) {
     w = 1920; h = 1080; f = 120;
     platform_format(&w, &h, &f);
     assert(w == 1920 && h == 1080 && f == 60);
-    /* With it: 720p60 as asked, the whole picture scaled; 30 or 50 run it too. */
+    /* With it: 720p60 as asked, the whole picture scaled; 30 (and 50 without 1080p50) runs it too. */
     has_scaled = 1;
     check_modes();
     assert(!strcmp(platform_modes(), "1920x1080@60,1280x720@60,1280x720@90"));
@@ -89,5 +91,30 @@ int main(void) {
     w = 1280; h = 720; f = 60;
     platform_format(&w, &h, &f);
     assert(w == 1280 && h == 720 && f == 60 && platform_sensor_fps(f) == 60);
+    /* With the driver's 1080p50: 1080p and 720p at 50, 60 as before. */
+    has_50 = 1;
+    check_modes();
+    assert(!strcmp(platform_modes(), "1920x1080@60,1280x720@60,1280x720@90,1280x720@120,1920x1080@50,1280x720@50"));
+    for (int i = 0; i < 2; i++) {
+        w = i ? 1280 : 1920; h = i ? 720 : 1080; f = 50;
+        platform_format(&w, &h, &f);
+        assert(w == (i ? 1280 : 1920) && h == (i ? 720 : 1080) && f == 50 && platform_sensor_fps(f) == 50);
+        f = 60;
+        platform_format(&w, &h, &f);
+        assert(h == (i ? 720 : 1080) && f == 60);
+    }
+    w = 1280; h = 720; f = 30;
+    platform_format(&w, &h, &f);
+    assert(w == 1280 && h == 720 && f == 60);
+    /* The NT99235: 1080p60 and 1080p50, nothing faster; 720p50 where it scales. */
+    has_720p90 = has_720p100 = 0;
+    check_modes();
+    assert(!strcmp(platform_modes(), "1920x1080@60,1280x720@60,1920x1080@50,1280x720@50"));
+    has_scaled = 0;
+    check_modes();
+    assert(!strcmp(platform_modes(), "1920x1080@60,1920x1080@50"));
+    w = 1280; h = 720; f = 50;
+    platform_format(&w, &h, &f);
+    assert(w == 1920 && h == 1080 && f == 50);
     return 0;
 }
