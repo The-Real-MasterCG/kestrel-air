@@ -347,9 +347,11 @@ void venc_stop_destroy(void) {
 
 // ROI: with a poor link (or on request) the outer quarters go to QP 51 - or,
 // ours, never (roi=0) or only 6 coarser than the rest (roi=2): at QP 51 nothing
-// there gets corrected, refresh rows included.
+// there gets corrected, refresh rows included. Nothing at 1080p120, as at
+// 864p: any region costs the encoder time it has not got there (measured on a
+// Lite+, 115 pictures a second at 26 Mbps, 119 at 6, against 120).
 void roi_update(int en) {
-    if ((width != 1920 && width != KA_1080P120_W && width != 1280) || !en || !venc_running) { roi_cache[0] = -1; return; }
+    if ((width != 1920 && width != 1280) || !en || !venc_running) { roi_cache[0] = -1; return; }
     const int knob = tune_or(T_ROI, 1);
     int m = radio_mcs(), mode = cfg_get("ch0_focus_en", 0), neg;
     if (mode == 0) {
@@ -364,8 +366,7 @@ void roi_update(int en) {
         return;
     roi_cache[0] = width; roi_cache[1] = en; roi_cache[2] = neg; roi_cache[3] = knob;
     // In whole 16-pixel blocks.
-    int qw = width == 1920 ? 480 : width == KA_1080P120_W ? 464 : 320;
-    int rh = width == 1920 ? 1072 : width == KA_1080P120_W ? 1040 : 720;
+    int qw = width == 1920 ? 480 : 320, rh = width == 1920 ? 1072 : 720;
     for (int i = 0; i < 2; i++) {
         ot_venc_roi_attr r;
         if (ss_mpi_venc_get_roi_attr(CHN, i, &r) != TD_SUCCESS) continue;
