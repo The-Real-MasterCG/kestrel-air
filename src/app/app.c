@@ -67,7 +67,7 @@ static void sensor_devinfo(void) {
 // up to 100 fps; anything else passes through, at up to 100 fps too. Ours:
 // 864p120 (1536x864 at 120, KA_FEAT_864P120) and 864p144 (at 144, the info's
 // 864p144=1) where the camera has them, and 1080p120 (1856x1044 at 120, the
-// info's 1080p120=1).
+// info's 1080p120=1). 50 fps passes through (the info's 50fps=1).
 void app_ch0_remap(int *w, int *h, int *fps) { platform_format(w, h, fps); }
 
 // VI/ISP/VPSS with the sensor turned as configured, the tuning bin and the

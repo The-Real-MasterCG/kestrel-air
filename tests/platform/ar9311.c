@@ -40,6 +40,10 @@ int main(void) {
     int w=1536,h=864,f=144;
     platform_format(&w,&h,&f);
     assert(w==1920 && h==1080 && f==60 && platform_sensor_fps(f)==60);
+    /* 50 fps is the Ascents' alone (no 50fps=1 from here): 1080p60. */
+    w = 1920; h = 1080; f = 50;
+    platform_format(&w, &h, &f);
+    assert(w == 1920 && h == 1080 && f == 60);
     check_modes();
     assert(!strcmp(platform_modes(), "1920x1080@60"));
     w = 1280; h = 720; f = 120;

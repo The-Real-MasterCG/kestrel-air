@@ -175,6 +175,7 @@ int camera_mode_fov(int w, int h, int fps) {
 }
 int camera_has_864p144(void) { return 0; }
 int camera_has_1080p120(void) { return 0; }
+int camera_has_50fps(void) { return 0; }   // the pipeline and its tuning are 60 and up
 // The camera lock (camera/camlock.c): the sensor's vertical blanking,
 // settable while streaming, sets the frame length a line (14.8 us) at a time
 // - the rate's frame in lines, less the rows. The line is the subdevice's

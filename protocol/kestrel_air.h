@@ -43,7 +43,8 @@
 // sensor's readout of the picture's rows in the mode running now), exposure
 // (us: each row's, as AE has it now), 864p144=1 (it has that mode), 1080p120=1
 // (it has 1856x1044@120, a ground's "1080p120": 97% of the sensor's width,
-// unscaled; a 1920x1080@120 request stays 1080p100, as stock), 720p90=1
+// unscaled; a 1920x1080@120 request stays 1080p100, as stock), 50fps=1 (it has
+// 1920x1080@50 and 1280x720@50, the whole picture), 720p90=1
 // (it has 1280x720@90; a 1280x720@120 request runs it too, unless modes=
 // lists 1280x720@120: then 720p100, at 100), pwr400=1
 // (TX power takes 400 mW and its AUTO, 401: a board that goes to 25 dBm),
@@ -55,7 +56,7 @@
 // offers only those, and White Balance's Lock current only where listed),
 // modes (the live view's sizes and rates it runs, as SET_CHN_RES asks for them:
 // "WxH@fps" comma-separated, where not the stock four - 1280x720 and 1920x1080
-// at 60 and 120 - and the 864p ones its features say; a ground offers only
+// at 60 and 120 - and the ones its features and the keys here say; a ground offers only
 // those, and asks for one of them in place of another), fov (for each mode it
 // runs - those of modes, or the stock four and its 864p ones - the share of its
 // sensor's width the picture shows, percent: "WxH@fps:P" comma-separated, as

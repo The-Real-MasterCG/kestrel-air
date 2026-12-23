@@ -417,6 +417,10 @@ int camera_has_1080p120(void) {
            camera_has_864p120() && video_has_fast_encode();
 }
 
+// Ours: 50 fps, whole and scaled. Both sensors' drivers have the mode, with 1%
+// over it for the camera lock, and stock has a tuning bin for it.
+int camera_has_50fps(void) { return 1; }
+
 // Before the first pipeline: which sensor this is, so what it can run is
 // known (864p120). Its clock and reset first, as stock does and as
 // mipi_setup does again later. 0: a sensor kestrel-air does not know.

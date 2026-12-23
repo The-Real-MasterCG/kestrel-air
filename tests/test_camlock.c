@@ -147,6 +147,23 @@ void test_camlock(void) {
         if (w >= 150) printf("camlock: 100 Hz: worst %.0f us\n", w);
         CHECK(w < 150);
     }
+    // The 50 fps modes at half a 100 Hz screen's rate, every picture twice:
+    // the CV2004's (its frame as asked) and the OS02K10's (2601 lines, really
+    // 50.1), both with 1% over 50, on screens a little off 100 Hz.
+    {
+        const double line50[] = { 1e6 / 50.0 / 2250, 1e6 / 50.0 / 2606 }, fast50[] = { 1.0, 50.1 / 50 };
+        const int min50[] = { 2228, 2581 };
+        const double hz50[] = { 100.0, 99.9, 100.04, 100.2 };
+        for (int s = 0; s < 2; s++)
+            for (int h = 0; h < 4; h++)
+                for (int q = 0; q < 4; q++) {
+                    const double Ts = 2e6 / hz50[h];
+                    CHECK(camlock_in_reach(Ts, 50, 1e6 / (min50[s] * line50[s]) * fast50[s]));
+                    const double w = run(Ts, line50[s], min50[s], fast50[s], 50, q * Ts / 4 + 17, 30);
+                    if (w >= 150) printf("camlock: 50 fps on %.2f Hz, sensor %d, from %d/4: worst %.0f us\n", hz50[h], s, q, w);
+                    CHECK(w < 150);
+                }
+    }
     // A screen faster than the sensor goes is never held (and is not asked:
     // camlock_in_reach) - the camera just runs its fastest.
     CHECK(run(1e6 / 121.5, line, 1035, fast, 120, 0, 5) > 1000);

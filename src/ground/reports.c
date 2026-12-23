@@ -131,7 +131,7 @@ static void first_line(const char *path, char *out, size_t cap) {
 static void send_info(void) {
     static char m[512];
     static int len;
-    char out[768];
+    char out[1024];
     if (!len) {
         char dir[256] = "", path[300], os[64], radio[64], stock[128] = "", line[128];
         ssize_t n = readlink("/proc/self/exe", dir, sizeof(dir) - 1);
@@ -175,7 +175,7 @@ static void send_info(void) {
     memcpy(out, m, (size_t)len);
     image_isp_info isp;
     image_get_info(&isp);
-    // 720p90, 864p144, 1080p120, the 400 mW level (25 dBm: where the board goes that
+    // 720p90, 864p144, 1080p120, 50 fps, the 400 mW level (25 dBm: where the board goes that
     // high, the Lite+; not the Lite's 19 or the P1's 23), the live exposure
     // cap (KA_CMD_MAX_EXP), the anti-flicker (KA_CMD_ANTIFLICKER) and strips
     // have no feature bit (the header's byte is full): said here.
@@ -191,7 +191,7 @@ static void send_info(void) {
     // P1's 720p modes are its centre 1280 columns: 67); a goggle shows it by
     // the mode's name.
     const char *cam = image_settings(), *modes = platform_modes();
-    char fov[160] = "fov=";
+    char fov[288] = "fov=";
     if (fov_list(fov + 4, sizeof(fov) - 5, modes ? modes : fov_default_modes())) strcat(fov, "\n");
     else fov[0] = 0;
     static unsigned run;
@@ -206,7 +206,7 @@ static void send_info(void) {
     const double cl = camlock_fastest_fps();
     if (cl > 0) snprintf(camlock, sizeof(camlock), "camlock=%.3f\n", cl);
     const int n = len + snprintf(out + len, sizeof(out) - (size_t)len,
-                                 "readout=%u\nexposure=%u\n%s%s%s%s%s%s%s%s%s%s%s%s%srun=%08x\n%s%s",
+                                 "readout=%u\nexposure=%u\n%s%s%s%s%s%s%s%s%s%s%s%s%srun=%08x\n%s%s%s",
                                  camera_readout_us(), (unsigned)isp.exp_time_us,
                                  camera_has_720p90() ? "720p90=1\n" : "",
                                  camera_has_864p144() ? "864p144=1\n" : "",
@@ -215,7 +215,8 @@ static void send_info(void) {
                                  cam ? "cam_ctrl=" : "", cam ? cam : "", cam ? "\n" : "",
                                  modes ? "modes=" : "", modes ? modes : "", modes ? "\n" : "", fov, strips, camlock, run,
                                  model_max_dbm() >= 25 ? "pwr400=1\n" : "",
-                                 camera_has_1080p120() ? "1080p120=1\n" : "");
+                                 camera_has_1080p120() ? "1080p120=1\n" : "",
+                                 camera_has_50fps() ? "50fps=1\n" : "");
     ground_send((const uint8_t *)out, n < (int)sizeof(out) ? n : (int)sizeof(out) - 1);
 }
 

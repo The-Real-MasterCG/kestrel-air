@@ -20,9 +20,10 @@ int fov_list(char *out, size_t size, const char *modes) {
 }
 
 const char *fov_default_modes(void) {
-    static char m[128];
-    snprintf(m, sizeof(m), "1280x720@60,1280x720@120,1920x1080@60,1920x1080@120%s%s%s",
+    static char m[224];
+    snprintf(m, sizeof(m), "1280x720@60,1280x720@120,1920x1080@60,1920x1080@120%s%s%s%s",
              camera_has_864p120() ? ",1536x864@120" : "", camera_has_864p144() ? ",1536x864@144" : "",
-             camera_has_1080p120() ? ",1856x1044@120" : "");
+             camera_has_1080p120() ? ",1856x1044@120" : "",
+             camera_has_50fps() ? ",1280x720@50,1920x1080@50" : "");
     return m;
 }
