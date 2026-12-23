@@ -134,7 +134,7 @@ static void first_line(const char *path, char *out, size_t cap) {
 static void send_info(void) {
     static char m[512];
     static int len;
-    char out[1024];
+    char out[1024];   // a goggle reads 1024 at a time: a longer info is lost
     if (!len) {
         char dir[256] = "", path[300], os[64], radio[64], stock[128] = "", line[128];
         ssize_t n = readlink("/proc/self/exe", dir, sizeof(dir) - 1);
@@ -197,7 +197,7 @@ static void send_info(void) {
     // 4x3=: its 4:3 modes likewise, beside whichever 16:9 ones it has: a goggle
     // then lists Aspect Ratio. fov= has them too.
     const char *modes43 = camera_modes_4x3();
-    char fov[320] = "fov=", all[288];
+    char fov[512] = "fov=", all[448];
     snprintf(all, sizeof(all), "%s%s%s", modes ? modes : fov_default_modes(), *modes43 ? "," : "", modes43);
     if (fov_list(fov + 4, sizeof(fov) - 5, all)) strcat(fov, "\n");
     else fov[0] = 0;

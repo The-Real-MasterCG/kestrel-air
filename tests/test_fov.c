@@ -21,7 +21,7 @@ int camera_mode_fov(int w, int h, int fps) {
 }
 
 void test_fov(void) {
-    char b[320];
+    char b[512];
     // The P1 Air: its list, each mode's share of the sensor's width.
     CHECK(fov_list(b, sizeof(b), "1920x1080@60,1280x720@60,1280x720@90,1280x720@120") > 0);
     CHECK(!strcmp(b, "1920x1080@60:100,1280x720@60:100,1280x720@90:67,1280x720@120:67"));
@@ -41,7 +41,7 @@ void test_fov(void) {
     // The Lite+: 1080p120 too, and its 4:3 ones added after them
     // (ground/reports.c): the whole list fits the info's buffer.
     has1080p120 = 1;
-    char all[256];
+    char all[448];
     snprintf(all, sizeof(all), "%s,1408x1056@100,1408x1056@120,1152x864@120,960x720@120", fov_default_modes());
     CHECK(fov_list(b, sizeof(b) - 5, all) > 0);
     CHECK(!strcmp(b, "1280x720@60:100,1280x720@120:100,1920x1080@60:100,1920x1080@120:100,"
@@ -49,12 +49,14 @@ void test_fov(void) {
                      "1408x1056@100:73,1408x1056@120:73,1152x864@120:73,960x720@120:73"));
     // And 50 fps: the longest list there is, and it fits.
     has50 = 1;
-    snprintf(all, sizeof(all), "%s,1408x1056@100,1408x1056@120,1152x864@120,960x720@120", fov_default_modes());
+    snprintf(all, sizeof(all), "%s,1408x1056@100,1408x1056@120,1152x864@120,960x720@120,"
+             "1408x1056@60,960x720@60,1408x1056@50,960x720@50", fov_default_modes());
     CHECK(fov_list(b, sizeof(b) - 5, all) > 0);
     CHECK(!strcmp(b, "1280x720@60:100,1280x720@120:100,1920x1080@60:100,1920x1080@120:100,"
                      "1536x864@120:97,1536x864@144:80,1856x1044@120:97,"
                      "1280x720@50:100,1920x1080@50:100,"
-                     "1408x1056@100:73,1408x1056@120:73,1152x864@120:73,960x720@120:73"));
+                     "1408x1056@100:73,1408x1056@120:73,1152x864@120:73,960x720@120:73,"
+                     "1408x1056@60:73,960x720@60:73,1408x1056@50:73,960x720@50:73"));
     // A CV2004 (Lite): no 1080p120.
     has144 = has1080p120 = 0;
     CHECK(!strcmp(fov_default_modes(), "1280x720@60,1280x720@120,1920x1080@60,1920x1080@120,"

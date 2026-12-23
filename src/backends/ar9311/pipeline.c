@@ -182,14 +182,16 @@ int camera_mode_fov(int w, int h, int fps) {
 }
 int camera_has_864p144(void) { return 0; }
 int camera_has_1080p120(void) { return 0; }
-// 4:3 (camera/aspect.h): the middle of the 1080p60 picture and of each 720p one,
+// 4:3 (camera/aspect.h): the middle of the 1080p60 and 1080p50 pictures and of each 720p one,
 // their sides left out by the encoder, which reads its rows and columns out of
 // the camera's buffer (encoder.c crop_x, crop_y): any sensor's, no driver of
 // it changed. Asked again until the 720p modes have been seen (both are kept).
 const char *camera_modes_4x3(void) {
-    static char m[64];
-    snprintf(m, sizeof(m), "1408x1056@60%s%s%s", camera_has_scaled_720p() ? ",960x720@60" : "",
-             camera_has_720p90() ? ",960x720@90" : "", camera_has_720p100() ? ",960x720@100" : "");
+    static char m[128];
+    const int at50 = camera_has_50fps();
+    snprintf(m, sizeof(m), "1408x1056@60%s%s%s%s%s", camera_has_scaled_720p() ? ",960x720@60" : "",
+             camera_has_720p90() ? ",960x720@90" : "", camera_has_720p100() ? ",960x720@100" : "",
+             at50 ? ",1408x1056@50" : "", at50 && camera_has_scaled_720p() ? ",960x720@50" : "");
     return m;
 }
 // The camera lock (camera/camlock.c): the sensor's vertical blanking,

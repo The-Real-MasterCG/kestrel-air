@@ -18,6 +18,11 @@ void test_aspect(void) {
     CHECK(run(cv, 1408, 1056, 120, 1408, 1056, 100) && run(cv, 960, 720, 120, 960, 720, 100));
     CHECK(run(lp, 960, 720, 60, 960, 720, 120));
     // A size it has not: its first. No 4:3 at all: the 16:9 of that size.
+    // 50 and 60 listed after: each rate itself, another size still the first.
+    const char *all = "1408x1056@100,1408x1056@120,1152x864@120,960x720@120,1408x1056@60,960x720@60,1408x1056@50,960x720@50";
+    CHECK(run(all, 1408, 1056, 50, 1408, 1056, 50) && run(all, 1408, 1056, 60, 1408, 1056, 60));
+    CHECK(run(all, 960, 720, 50, 960, 720, 50) && run(all, 1408, 1056, 120, 1408, 1056, 120));
+    CHECK(run(lp, 1408, 1056, 50, 1408, 1056, 100));   // an older driver
     CHECK(run("1408x1056@60,960x720@60", 1152, 864, 120, 1408, 1056, 60));
     CHECK(run("", 1408, 1056, 120, 1920, 1080, 120) && run("", 1152, 864, 120, 1536, 864, 120));
     CHECK(run("", 960, 720, 60, 1280, 720, 60));

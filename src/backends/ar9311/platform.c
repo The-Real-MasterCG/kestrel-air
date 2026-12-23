@@ -29,7 +29,7 @@ void platform_record_init(void) { /* Storage is mounted by the OS. */ }
 // 1080p60. At 50, for a 100 Hz screen (each picture twice, kestrel-gnd's
 // Refresh Sync LEAD), the same two whole pictures run 1080p50, where the
 // driver has it (camera_has_50fps).
-// 4:3 is the middle of any of those but the 50 fps ones: camera_modes_4x3.
+// 4:3 is the middle of any of those: camera_modes_4x3.
 void platform_format(int *w, int *h, int *fps) {
     if (aspect_is_4x3(*w, *h) && aspect_pick(camera_modes_4x3(), w, h, fps)) return;
     const int whole = *fps == 50 && camera_has_50fps() ? 50 : 60;

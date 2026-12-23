@@ -378,21 +378,30 @@ int camera_has_864p120(void) {
 }
 
 // Ours: 4:3 - the middle of the picture (aspect.h). The OS02K10 reads it as a
-// window of its own, 1408x1056 at 100 or 120 fps, where fpvOS's driver has it
-// (os02k10_4x3). The others run one of their 16:9 modes and the MIPI receiver
+// window of its own, 1408x1056, at the rates fpvOS's driver lists (os02k10_4x3:
+// 100 and 120 fps, a later one 50 and 60 too). The others run one of their 16:9 modes and the MIPI receiver
 // cuts the sides off (window_4x3), nothing of the sensor's changed: 1408x1056 of
 // the whole 1080p, or 1152x864 of the CV2004's 120 fps window. VPSS makes the
 // smaller sizes from those.
+// The first of each list is what a size it has not runs as (aspect_pick).
 const char *camera_modes_4x3(void) {
     static const char *known[] = { NULL, NULL };
+    static char m[160];
     const int i = (int)(sns - sensors);
     if (!known[i]) {
         if (sns == OS02K10) {
             void *h = dlopen(sns->lib, RTLD_NOW);
-            known[i] = h && dlsym(h, "os02k10_4x3") ? "1408x1056@100,1408x1056@120,1152x864@120,960x720@120" : "";
+            const char *has = h ? (const char *)dlsym(h, "os02k10_4x3") : NULL;
+            if (has)
+                snprintf(m, sizeof(m), "1408x1056@100,1408x1056@120,1152x864@120,960x720@120%s%s",
+                         aspect_has(has, 1408, 1056, 60) ? ",1408x1056@60,960x720@60" : "",
+                         aspect_has(has, 1408, 1056, 50) ? ",1408x1056@50,960x720@50" : "");
+            known[i] = m;
             if (h) dlclose(h);
         } else {
-            known[i] = camera_has_864p120() ? "1408x1056@100,1152x864@120,960x720@100" : "1408x1056@100,960x720@100";
+            snprintf(m, sizeof(m), "1408x1056@100%s,960x720@100,1408x1056@60,960x720@60,1408x1056@50,960x720@50",
+                     camera_has_864p120() ? ",1152x864@120" : "");
+            known[i] = m;
         }
         printf("camera: 4:3 (%s): %s\n", sns->name, *known[i] ? known[i] : "not in this sensor's driver");
     }
