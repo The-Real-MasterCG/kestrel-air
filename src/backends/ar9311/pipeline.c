@@ -174,6 +174,7 @@ int camera_mode_fov(int w, int h, int fps) {
     return fps <= 60 && camera_has_scaled_720p() ? 100 : 67;
 }
 int camera_has_864p144(void) { return 0; }
+int camera_has_1080p120(void) { return 0; }
 // The camera lock (camera/camlock.c): the sensor's vertical blanking,
 // settable while streaming, sets the frame length a line (14.8 us) at a time
 // - the rate's frame in lines, less the rows. The line is the subdevice's

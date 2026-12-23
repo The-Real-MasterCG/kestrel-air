@@ -28,6 +28,7 @@
 #include "sdk/cv610.h"
 #include "common/clock.h"
 #include "app/settings.h"
+#include "video/video.h"
 
 
 // The sensor: Ascents ship with either of two, both 1920x1080 on I2C 0x36
@@ -386,6 +387,7 @@ int camera_mode_fov(int w, int h, int fps) {
         const int ww = fps >= 144 ? sns->win144_w : sns->win120_w;
         return ww > 0 ? (ww * 100 + 960) / 1920 : 0;
     }
+    if (w == KA_1080P120_W && h == KA_1080P120_H) return (w * 100 + 960) / 1920;
     return (w == 1920 && h == 1080) || (w == 1280 && h == 720) || (w == 2560 && h == 1440) ? 100 : 0;
 }
 
@@ -403,6 +405,16 @@ int camera_has_864p144(void) {
                sns->name);
     }
     return known[i];
+}
+
+// Ours: 1080p120 - the OS02K10's 120 fps window (1856x1044, 97%) encoded at
+// its own size: online VPSS cannot scale up, and a whole 1920-pixel line is
+// more than the ISP takes at 120 fps. The same driver mode as 864p120. The
+// encoder keeps up only in its fast mode, so not where that is missing or was
+// refused. Not on the CV2004: its 120 fps window is 1536x864.
+int camera_has_1080p120(void) {
+    return sns->win120_w == KA_1080P120_W && sns->win120_h == KA_1080P120_H &&
+           camera_has_864p120() && video_has_fast_encode();
 }
 
 // Before the first pipeline: which sensor this is, so what it can run is

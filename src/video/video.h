@@ -30,6 +30,10 @@ void video_strips_link(int up);          // the link lost / found: strips the ne
 void video_strips_kestrel_ground(void);  // a kestrel-gnd's command came: time for its strips ask
 void video_strips(int *now, int *max);
 
+// Whether the encoder has its fast mode, which 1080p120 needs: its library
+// has the calls and its driver has not refused them (HiSilicon only).
+int  video_has_fast_encode(void);
+
 // What this air app can do (KA_FEAT_* in protocol/kestrel_air.h), announced
 // in the version message and every slice header.
 uint8_t video_features(void);

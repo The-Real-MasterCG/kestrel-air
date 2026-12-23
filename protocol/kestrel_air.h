@@ -41,7 +41,9 @@
 // firmware under it, APP_VERSION), board (stock's board type), model, sensor,
 // hw (the board-ID version, as in the version message), readout (us: the
 // sensor's readout of the picture's rows in the mode running now), exposure
-// (us: each row's, as AE has it now), 864p144=1 (it has that mode), 720p90=1
+// (us: each row's, as AE has it now), 864p144=1 (it has that mode), 1080p120=1
+// (it has 1856x1044@120, a ground's "1080p120": 97% of the sensor's width,
+// unscaled; a 1920x1080@120 request stays 1080p100, as stock), 720p90=1
 // (it has 1280x720@90; a 1280x720@120 request runs it too, unless modes=
 // lists 1280x720@120: then 720p100, at 100), pwr400=1
 // (TX power takes 400 mW and its AUTO, 401: a board that goes to 25 dBm),

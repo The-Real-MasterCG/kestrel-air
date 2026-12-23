@@ -66,7 +66,8 @@ static void sensor_devinfo(void) {
 // Output sizes: the sensors run 1080p, 720p and 1440p requests at
 // up to 100 fps; anything else passes through, at up to 100 fps too. Ours:
 // 864p120 (1536x864 at 120, KA_FEAT_864P120) and 864p144 (at 144, the info's
-// 864p144=1) where the camera has them.
+// 864p144=1) where the camera has them, and 1080p120 (1856x1044 at 120, the
+// info's 1080p120=1).
 void app_ch0_remap(int *w, int *h, int *fps) { platform_format(w, h, fps); }
 
 // VI/ISP/VPSS with the sensor turned as configured, the tuning bin and the
@@ -96,7 +97,7 @@ static int camera_up(int w, int h, int f, int sf, int angle) {
 
 // The sensor's mode for a rate: its 60 and 50 fps modes (both sensors have 50, 60 and 100) when asked for
 // exactly those, its 100 fps mode otherwise (the encoder drops the rest). Ours: 120, a window,
-// only for 864p120, and 144, the OS02K10's window, only for 864p144 (app_ch0_remap).
+// only for 864p120 and 1080p120, and 144, the OS02K10's window, only for 864p144 (app_ch0_remap).
 // A new output size or rate: tear the whole pipeline down and bring it up
 // again at the new output size and rate, with the sensor turned for angle.
 // The encoder has to be stopped first (video_send_stop).

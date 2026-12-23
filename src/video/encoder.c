@@ -4,6 +4,7 @@
 #include "video/internal.h"
 #include "video/slices.h"
 
+#include <dlfcn.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -137,6 +138,39 @@ static void ir_apply(void) {
            ir_mode() ? "columns" : "rows", gop_len(), ir_sweep(), r.request_i_qp, e);
 }
 
+// The encoder's fast mode, for 1080p120 only: without it the encoder does 112
+// of 1856x1044's 120 pictures a second and they queue, 24 ms from capture to
+// the last slice; with it all 120, in 10 ms (Lite+, 2026-12-22). It costs some
+// picture quality for the bitrate, and SAO, which the SDK refuses it with. It
+// came with the Ascents' 18.x firmware (V1.0.2.0_P023), so its calls are
+// looked up here: linked, kestrel-air would not start on older libraries.
+// Refused by the driver, the mode is no longer said to the ground, which then
+// asks for another.
+typedef int32_t (*sao_fn)(ot_venc_chn, const ot_venc_h265_sao *);
+typedef int32_t (*fast_fn)(ot_venc_chn, const ot_venc_fast_enc_param *);
+static sao_fn set_sao;
+static fast_fn set_fast;
+static volatile int fast_refused;
+int video_has_fast_encode(void) {
+    static volatile int known = -1;
+    if (known < 0) {
+        set_sao = (sao_fn)dlsym(RTLD_DEFAULT, "ss_mpi_venc_set_h265_sao");
+        set_fast = (fast_fn)dlsym(RTLD_DEFAULT, "ss_mpi_venc_set_fast_enc_param");
+        known = set_sao && set_fast;
+        printf("video: fast encode %s\n", known ? "available" : "not in this firmware's libraries");
+    }
+    return known && !fast_refused;
+}
+static void fast_apply(void) {
+    if (width != KA_1080P120_W || height != KA_1080P120_H || !video_has_fast_encode()) return;
+    const ot_venc_h265_sao off = { 0, 0 }, on = { 1, 1 };
+    const ot_venc_fast_enc_param fast = { TD_TRUE };
+    const int s = set_sao(CHN, &off);
+    const int e = s ? s : set_fast(CHN, &fast);
+    if (e) { set_sao(CHN, &on); fast_refused = 1; }
+    printf("video: fast encode %s (0x%x)\n", e ? "refused, 1080p120 withdrawn" : "on, SAO off", (unsigned)e);
+}
+
 // The encoder's foreground protection, and its scene mode.
 static void fgp_scene_apply(void) {
     ot_venc_fg_protect g;
@@ -263,6 +297,7 @@ int venc_create(int kbps) {
     rc_param_apply();
     cu_apply();
     fgp_scene_apply();   // scene mode 1 unless tuned
+    fast_apply();
     // Slices: a number of them (KA_SLICE_COUNT, else by size and rate - see
     // video/slices.c), as CTU rows each.
     const int slices = env_int("KA_SLICE_COUNT", slice_count_default(height, fps));
@@ -314,7 +349,7 @@ void venc_stop_destroy(void) {
 // ours, never (roi=0) or only 6 coarser than the rest (roi=2): at QP 51 nothing
 // there gets corrected, refresh rows included.
 void roi_update(int en) {
-    if ((width != 1920 && width != 1280) || !en || !venc_running) { roi_cache[0] = -1; return; }
+    if ((width != 1920 && width != KA_1080P120_W && width != 1280) || !en || !venc_running) { roi_cache[0] = -1; return; }
     const int knob = tune_or(T_ROI, 1);
     int m = radio_mcs(), mode = cfg_get("ch0_focus_en", 0), neg;
     if (mode == 0) {
@@ -328,7 +363,9 @@ void roi_update(int en) {
     if (roi_cache[0] == width && roi_cache[1] == en && roi_cache[2] == neg && roi_cache[3] == knob)
         return;
     roi_cache[0] = width; roi_cache[1] = en; roi_cache[2] = neg; roi_cache[3] = knob;
-    int qw = width == 1920 ? 480 : 320, rh = width == 1920 ? 1072 : 720;
+    // In whole 16-pixel blocks.
+    int qw = width == 1920 ? 480 : width == KA_1080P120_W ? 464 : 320;
+    int rh = width == 1920 ? 1072 : width == KA_1080P120_W ? 1040 : 720;
     for (int i = 0; i < 2; i++) {
         ot_venc_roi_attr r;
         if (ss_mpi_venc_get_roi_attr(CHN, i, &r) != TD_SUCCESS) continue;

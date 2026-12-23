@@ -705,6 +705,17 @@ typedef struct {
 _Static_assert(sizeof(ot_venc_slice_split) == 16, "ot_venc_slice_split");
 
 typedef struct {
+    uint32_t slice_sao_luma_flag;
+    uint32_t slice_sao_chroma_flag;
+} ot_venc_h265_sao;
+_Static_assert(sizeof(ot_venc_h265_sao) == 8, "ot_venc_h265_sao");
+
+typedef struct {
+    td_bool enable;
+} ot_venc_fast_enc_param;
+_Static_assert(sizeof(ot_venc_fast_enc_param) == 4, "ot_venc_fast_enc_param");
+
+typedef struct {
     uint32_t idx;
     td_bool enable;
     td_bool is_abs_qp;

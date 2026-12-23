@@ -38,13 +38,17 @@ void platform_format(int *w, int *h, int *fps) {
         *fps = 120;
         return;
     }
+    if (*w == KA_1080P120_W && *h == KA_1080P120_H) {
+        if (*fps >= 120 && camera_has_1080p120()) { *fps = 120; return; }
+        *w = 1920; *h = 1080;   // not here: 1080p100, the nearest it has
+    }
     int known = (*w == 1920 && *h == 1080) || (*w == 1280 && *h == 720) || (*w == 2560 && *h == 1440);
     if ((known && *fps > 99) || *fps > 100) *fps = 100;
 }
 
 int platform_fixed_format(void) { return 0; }
 
-// The stock four and the 864p ones KA_FEAT_864P120 and 864p144=1 say.
+// The stock four and those KA_FEAT_864P120, 864p144=1 and 1080p120=1 say.
 const char *platform_modes(void) { return NULL; }
 
 int platform_sensor_fps(int fps) { return fps == 60 ? 60 : fps == 50 ? 50 : fps == 120 ? 120 : fps == 144 ? 144 : 100; }

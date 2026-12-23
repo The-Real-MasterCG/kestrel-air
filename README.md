@@ -21,6 +21,17 @@ client library, straight through the radio's device file with no daemon:
 either the stock `/dev/artosyn_sdio`, or `/dev/arlink0` with ar_libre's own
 `arlink.ko`.
 
+### 1080p120 (Lite+)
+The Lite+ (OS02K10) has a 1080p120 mode: a 1856x1044 window of the sensor, 97%
+of its width, at 120 pictures a second, sent unscaled. A goggle asks for it as
+1856x1044 at 120; its info says `1080p120=1` where it is had. The whole
+1920x1080 stays 1080p100: the ISP cannot take a 1920-pixel line at 120.
+
+The encoder keeps up only in its fast mode, on in this mode alone. That costs
+some picture quality for the bitrate, and it needs the Ascents' 18.x firmware;
+elsewhere the mode is not offered. On the bench, at 25.8 Mbps for 10 minutes:
+no picture skipped, 10 ms from capture to the last slice (1080p100: 11.4).
+
 ## How to Build
 It calls the Hi3516CV610 MPI libraries (MPI, ISP and its algorithm
 libraries), which are not part of this repository: the build links against
