@@ -147,6 +147,16 @@ void test_camlock(void) {
         if (w >= 150) printf("camlock: 100 Hz: worst %.0f us\n", w);
         CHECK(w < 150);
     }
+    // The same on the P1 Air's (4 lines under 1350) and the GT Pro 4W's (1%):
+    // a line is 14.8 us, so a frame's worth of steps is wider.
+    for (int m = 0; m < 2; m++)
+        for (int q = 0; q < 4; q++)
+            for (double hz50 = 99.9; hz50 < 100.25; hz50 += 0.1) {
+                const double Ts = 2e6 / hz50;
+                const double w = run(Ts, 1e6 / 50.0 / 1350, m ? 1337 : 1346, 1, 50, q * Ts / 4 + 17, 40);
+                if (w >= 150) printf("camlock: 50 fps, 14.8 us lines (%d), %.2f Hz from %d/4: worst %.0f us\n", m, hz50, q, w);
+                CHECK(w < 150);
+            }
     // The 50 fps modes at half a 100 Hz screen's rate, every picture twice:
     // the CV2004's (its frame as asked) and the OS02K10's (2601 lines, really
     // 50.1), both with 1% over 50, on screens a little off 100 Hz.
