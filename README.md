@@ -31,6 +31,8 @@ The encoder keeps up only in its fast mode, on in this mode alone. That costs
 some picture quality for the bitrate, and it needs the Ascents' 18.x firmware;
 elsewhere the mode is not offered. On the bench, at 25.8 Mbps for 10 minutes:
 no picture skipped, 10 ms from capture to the last slice (1080p100: 11.4).
+Focus Mode does nothing here, as at 864p: its regions cost the encoder up to 5
+pictures a second.
 
 ## How to Build
 It calls the Hi3516CV610 MPI libraries (MPI, ISP and its algorithm
